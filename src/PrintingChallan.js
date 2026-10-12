@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './EmbroideryChallan.css';
-import { BACKEND_API_URL } from './config/api';
+import { BACKEND_API_URL, fetchSheetsWithRetry } from './config/api';
 
 /**
  * ======= CONFIG =======
@@ -845,9 +845,9 @@ const PrintingChallan = () => {
       setPage(1);
 
       const [resCut, resSec, resScans] = await Promise.all([
-        fetch(urls.cutting).then((r) => r.json()),
-        fetch(urls.second).then((r) => r.json()),
-        fetch(urls.cuttingScans).then((r) => r.json()).catch(() => ({ values: [] })),
+        fetchSheetsWithRetry(urls.cutting, 'mh_cache_print_cutting'),
+        fetchSheetsWithRetry(urls.second, 'mh_cache_print_second'),
+        fetchSheetsWithRetry(urls.cuttingScans, 'mh_cache_print_scans').catch(() => ({ values: [] })),
       ]);
 
       if (resCut?.error) throw new Error(resCut.error.message || 'Cutting fetch error');

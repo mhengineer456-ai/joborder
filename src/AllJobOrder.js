@@ -488,9 +488,10 @@ const JobOrders = () => {
 
 
   const [preview, setPreview] = useState({ open: false, src: "", alt: "" });
-  // Default visible table columns: JobOrderNo, Date, Lot Number, Fabric, Garment Type, Brand, Style (and Actions)
+  // Default visible table columns: JobOrderNo, Date, Lot Number, Fabric, Garment Type, Brand, Style, Collar, Bone, Bottom Type, Sticker (and Actions)
   const VISIBLE_HEADERS = [
-    "Job Order No", "Date", "Lot Number", "Fabric", "Garment Type", "Brand", "Style"
+    "Job Order No", "Date", "Lot Number", "Fabric", "Garment Type", "Brand", "Style",
+    "Collar", "Bone", "Bottom Type", "Sticker"
   ];
   const DETAIL_HEADERS = HEADERS.filter((h) => !VISIBLE_HEADERS.includes(h));
   const [expanded, setExpanded] = useState(() => new Set());

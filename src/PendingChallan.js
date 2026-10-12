@@ -1,5 +1,5 @@
-// src/pages/PendingChallans.jsx
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { fetchSheetsWithRetry } from './config/api';
 
 /* ===========================
    CONFIG
@@ -479,9 +479,9 @@ const PendingChallans = () => {
       setMatchedRows([]);
 
       const [resCut, resSec, resIdx] = await Promise.all([
-        fetch(urls.cutting).then((r) => r.json()),
-        fetch(urls.second).then((r) => r.json()),
-        fetch(urls.index).then((r) => r.json()),
+        fetchSheetsWithRetry(urls.cutting, 'mh_cache_pending_cutting'),
+        fetchSheetsWithRetry(urls.second, 'mh_cache_pending_second'),
+        fetchSheetsWithRetry(urls.index, 'mh_cache_pending_index'),
       ]);
 
       if (resCut?.error) throw new Error(resCut.error.message || 'Cutting fetch error');

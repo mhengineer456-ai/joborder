@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
-import styled, { createGlobalStyle, keyframes } from 'styled-components';
+import styled, { createGlobalStyle, keyframes, css } from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Lazy load icons
@@ -22,6 +22,7 @@ const FiPackage = lazy(() => import('react-icons/fi').then(mod => ({ default: mo
 const FiTag = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiTag })));
 const FiGrid = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiGrid })));
 const FiClock = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiClock })));
+const FiCalendar = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiCalendar })));
 const FiMenu = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiMenu })));
 const FiHome = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiHome })));
 const FiBarChart2 = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiBarChart2 })));
@@ -32,20 +33,22 @@ const FiActivity = lazy(() => import('react-icons/fi').then(mod => ({ default: m
 const FiCheckCircle = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiCheckCircle })));
 const FiAlertCircle = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiAlertCircle })));
 const FiEdit = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiEdit })));
+const FiZap = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiZap })));
+const FiRefreshCw = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiRefreshCw })));
 
-// Premium Sapphire Royal Blue & Crisp White Theme System
+// Theme Tokens
 const THEME = {
   bg: '#f8fafc',
   cardBg: '#ffffff',
-  border: '#cbd5e1',
-  borderLight: '#e2e8f0',
+  border: '#e2e8f0',
+  borderLight: '#f1f5f9',
   borderBlue: '#bfdbfe',
   borderHover: '#3b82f6',
   text: {
     primary: '#0f172a',
-    secondary: '#334155',
-    muted: '#64748b',
-    blue: '#1e40af',
+    secondary: '#475569',
+    muted: '#94a3b8',
+    blue: '#1d4ed8',
   },
   accent: {
     indigo: '#2563eb', // Royal Blue
@@ -62,19 +65,19 @@ const THEME = {
     roseLight: '#fef2f2',
   },
   shadow: {
-    sm: '0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03)',
-    md: '0 10px 20px -3px rgba(37, 99, 235, 0.07), 0 4px 6px -4px rgba(15, 23, 42, 0.04)',
-    lg: '0 20px 25px -5px rgba(37, 99, 235, 0.12), 0 8px 10px -6px rgba(15, 23, 42, 0.04)',
+    sm: '0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02)',
+    md: '0 4px 14px -1px rgba(37, 99, 235, 0.07), 0 2px 6px -2px rgba(15, 23, 42, 0.04)',
+    lg: '0 14px 30px -4px rgba(37, 99, 235, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.03)',
     glow: '0 8px 30px rgba(37, 99, 235, 0.18)',
   }
 };
 
 // Production Pipeline Stages Configuration
 const PIPELINE_STAGES = [
-  { id: 'sales_planning', label: 'Sales & Planning', color: '#1e40af', rgb: '30, 64, 175', icon: 'FiShoppingCart' },
-  { id: 'material_cutting', label: 'Material & Cutting', color: '#2563eb', rgb: '37, 99, 235', icon: 'FiScissors' },
-  { id: 'embellish_processing', label: 'Embellishments & Process', color: '#0284c7', rgb: '2, 132, 199', icon: 'FiBox' },
-  { id: 'logistics_reference', label: 'Logistics & Reference', color: '#059669', rgb: '5, 150, 105', icon: 'FiPackage' }
+  { id: 'sales_planning', label: 'Sales & Planning', color: '#1e40af', gradient: 'linear-gradient(135deg, #1e3a8a, #2563eb)', icon: 'FiShoppingCart' },
+  { id: 'material_cutting', label: 'Material & Cutting', color: '#2563eb', gradient: 'linear-gradient(135deg, #2563eb, #3b82f6)', icon: 'FiScissors' },
+  { id: 'embellish_processing', label: 'Embellishments & Process', color: '#0284c7', gradient: 'linear-gradient(135deg, #0284c7, #38bdf8)', icon: 'FiBox' },
+  { id: 'logistics_reference', label: 'Logistics & Reference', color: '#059669', gradient: 'linear-gradient(135deg, #059669, #10b981)', icon: 'FiPackage' }
 ];
 
 const getCardStage = (cardId) => {
@@ -90,28 +93,28 @@ const getPriorityStyles = (priority) => {
       color: '#dc2626',
       bgColor: '#fef2f2',
       borderColor: '#fecaca',
-      rgb: '220, 38, 38'
+      label: 'CRITICAL',
     },
     high: {
       color: '#d97706',
       bgColor: '#fef3c7',
       borderColor: '#fde68a',
-      rgb: '217, 119, 6'
+      label: 'HIGH',
     },
     medium: {
       color: '#2563eb',
       bgColor: '#eff6ff',
       borderColor: '#bfdbfe',
-      rgb: '37, 99, 235'
+      label: 'MEDIUM',
     },
     low: {
       color: '#059669',
       bgColor: '#ecfdf5',
       borderColor: '#a7f3d0',
-      rgb: '5, 150, 105'
+      label: 'LOW',
     },
   };
-  return styles[priority] || { color: '#334155', bgColor: '#f8fafc', borderColor: '#e2e8f0', rgb: '51, 65, 85' };
+  return styles[priority] || { color: '#475569', bgColor: '#f8fafc', borderColor: '#e2e8f0', label: 'NORMAL' };
 };
 
 const shimmer = keyframes`
@@ -119,13 +122,16 @@ const shimmer = keyframes`
   100% { background-position: 200% 0; }
 `;
 
+const pulseGlow = keyframes`
+  0%, 100% { opacity: 0.8; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+`;
+
 // Card Data
 const CARDS = [
   { id: 1, icon: 'FiFileText', title: 'Sales Order Form', description: 'Create and manage customer sales orders', path: '/sales-order', category: 'Orders', priority: 'high', stats: '24 today', trend: '+12%' },
   { id: 2, icon: 'FiList', title: 'Order Tracking', description: 'Monitor production status in real-time', path: '/sales-data', category: 'Orders', priority: 'medium', stats: '12 pending', trend: '+5%' },
   { id: 3, icon: 'FiGrid', title: 'All Orders', description: 'Complete order management system', path: '/all-order-details', category: 'Orders', priority: 'low', stats: '156 total', trend: '-3%' },
-  // { id: 4, icon: 'FiSettings', title: 'Sample Design', description: 'Submit and track design samples', path: '/sample-design-form', category: 'Design', priority: 'high', stats: '8 new', trend: '+25%' },
-  // { id: 6, icon: 'FiUsers', title: 'Issued Lot No.', description: 'Fabric issue resolution with tracking', path: '/pending-fabric-issues', category: 'Fabric', priority: 'critical', stats: '3 urgent', trend: '+40%' },
   { id: 7, icon: 'FiClipboard', title: 'Cutting Job Order', description: 'Create cutting job orders with precision', path: '/job-order-form', category: 'Cutting', priority: 'high', stats: '5 today', trend: '+8%' },
   { id: 8, icon: 'FiList', title: 'All Cutting Jobs', description: 'Manage all cutting orders efficiently', path: '/all-job-orders', category: 'Cutting', priority: 'medium', stats: '42 active', trend: '+2%' },
   { id: 22, icon: 'FiEdit', title: 'Job Order Amendment', description: 'Modify cutting job orders with change tracking', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Audit' },
@@ -138,33 +144,26 @@ const CARDS = [
   { id: 14, icon: 'FiPrinter', title: 'Printing Pending', description: 'Pending printing challans', path: '/printing-pending-challan', category: 'Printing', priority: 'high', stats: '4 pending', trend: '+22%' },
   { id: 15, icon: 'FiTag', title: 'SOP Documents', description: 'Standard operating procedures', path: '/sop', category: 'Documents', priority: 'low', stats: 'Updated', trend: 'New' },
   { id: 16, icon: 'FiX', title: 'Cancel Order', description: 'Order cancellation workflow', path: '/cancel-order', category: 'Orders', priority: 'medium', stats: '2 today', trend: '-8%' },
-  // { id: 17, icon: 'FiClipboard', title: 'Material Requisition', description: 'Material planning form', path: '/material-requisition-form', category: 'Planning', priority: 'high', stats: '4 new', trend: '+35%' },
-  // { id: 18, icon: 'FiTrendingUp', title: 'Requisition Dashboard', description: 'Material analytics dashboard', path: '/material-requisition-dashboard', category: 'Planning', priority: 'medium', stats: 'Live', trend: '+28%' },
-  // { id: 19, icon: 'FiUsers', title: 'Parta Details', description: 'Parta information management', path: '/parta-details', category: 'Production', priority: 'medium', stats: '6 entries', trend: '+4%' },
   { id: 20, icon: 'FiPackage', title: 'Packing Report', description: 'Update packing reports', path: '/packing-report', category: 'Logistics', priority: 'high', stats: '9 pending', trend: '+16%' },
   { id: 21, icon: 'FiLayers', title: 'Cut-Ready Lots', description: 'Lots ready for embroidery & printing', path: '/cut-ready-lots', category: 'Cutting', priority: 'medium', stats: 'Active', trend: '0%' },
 ];
 
 // Category config
 const CATEGORIES = [
-  { id: 'all', label: 'Overview', icon: 'FiGrid', color: '#4f46e5' },
+  { id: 'all', label: 'All Modules', icon: 'FiGrid', color: '#2563eb' },
   { id: 'Orders', label: 'Orders', icon: 'FiShoppingCart', color: '#2563eb' },
-  { id: 'Cutting', label: 'Cutting', icon: 'FiScissors', color: '#0891b2' },
-  { id: 'Embroidery', label: 'Embroidery', icon: 'FiBox', color: '#8b5cf6' },
+  { id: 'Cutting', label: 'Cutting', icon: 'FiScissors', color: '#0284c7' },
+  { id: 'Embroidery', label: 'Embroidery', icon: 'FiBox', color: '#7c3aed' },
   { id: 'Printing', label: 'Printing', icon: 'FiPrinter', color: '#d97706' },
-  { id: 'Planning', label: 'Planning', icon: 'FiTrendingUp', color: '#059669' },
-  { id: 'Design', label: 'Design', icon: 'FiSettings', color: '#db2777' },
-  { id: 'Fabric', label: 'Fabric', icon: 'FiUsers', color: '#e11d48' },
   { id: 'Documents', label: 'Documents', icon: 'FiFileText', color: '#475569' },
-  { id: 'Logistics', label: 'Logistics', icon: 'FiPackage', color: '#2563eb' },
-  { id: 'Production', label: 'Production', icon: 'FiActivity', color: '#8b5cf6' },
+  { id: 'Logistics', label: 'Logistics', icon: 'FiPackage', color: '#059669' },
 ];
 
 const iconComponents = {
   FiFileText, FiList, FiArrowRight, FiTrendingUp, FiUsers, FiSettings, FiClipboard,
   FiPrinter, FiScissors, FiStar, FiX, FiShoppingCart, FiLayers, FiBox, FiPackage,
-  FiTag, FiGrid, FiClock, FiMenu, FiHome, FiBarChart2, FiBell, FiSearch, FiMoreVertical,
-  FiActivity, FiCheckCircle, FiAlertCircle, FiEdit,
+  FiTag, FiGrid, FiClock, FiCalendar, FiMenu, FiHome, FiBarChart2, FiBell, FiSearch, FiMoreVertical,
+  FiActivity, FiCheckCircle, FiAlertCircle, FiEdit, FiZap, FiRefreshCw
 };
 
 const CANCEL_ROUTES = {
@@ -174,7 +173,7 @@ const CANCEL_ROUTES = {
 
 // Global Styles Override
 const GlobalStyle = createGlobalStyle`
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
 
   * {
     margin: 0;
@@ -187,10 +186,6 @@ const GlobalStyle = createGlobalStyle`
     background-color: ${THEME.bg} !important;
     color: ${THEME.text.primary} !important;
     overflow-x: hidden;
-  }
-
-  html, body, #root {
-    background-color: ${THEME.bg} !important;
   }
 
   ::-webkit-scrollbar {
@@ -218,30 +213,53 @@ const SalesDashboard = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showCancelPicker, setShowCancelPicker] = useState(false);
   const [viewMode, setViewMode] = useState('board'); // 'board' or 'list'
+  const [priorityFilter, setPriorityFilter] = useState('all'); // 'all', 'high', 'favorites'
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+
   const [favorites, setFavorites] = useState(() => {
     const saved = localStorage.getItem('favoriteModulesModern');
-    return saved ? JSON.parse(saved) : [1, 4, 7];
+    return saved ? JSON.parse(saved) : [1, 7, 8, 22];
   });
 
   useEffect(() => {
-    document.title = "Workspace Control Center | Manufacturing Hub";
+    document.title = "Executive Workspace | MH Factory Suite";
     localStorage.setItem('favoriteModulesModern', JSON.stringify(favorites));
   }, [favorites]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Compute category counts dynamically
+  const categoryCounts = useMemo(() => {
+    const counts = { all: CARDS.length };
+    CARDS.forEach(card => {
+      counts[card.category] = (counts[card.category] || 0) + 1;
+    });
+    return counts;
+  }, []);
 
   const filteredCards = useMemo(() => {
     let filtered = CARDS;
     if (activeCategory !== 'all') {
       filtered = filtered.filter(card => card.category === activeCategory);
     }
+    if (priorityFilter === 'high') {
+      filtered = filtered.filter(card => card.priority === 'critical' || card.priority === 'high');
+    } else if (priorityFilter === 'favorites') {
+      filtered = filtered.filter(card => favorites.includes(card.id));
+    }
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter(card =>
         card.title.toLowerCase().includes(query) ||
-        card.description.toLowerCase().includes(query)
+        card.description.toLowerCase().includes(query) ||
+        card.category.toLowerCase().includes(query)
       );
     }
     return filtered;
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, priorityFilter, searchQuery, favorites]);
 
   const handleCardClick = useCallback((card) => {
     if (card.id === 16) {
@@ -272,183 +290,301 @@ const SalesDashboard = () => {
     return CARDS.filter(c => favorites.includes(c.id));
   }, [favorites]);
 
+  const resetAllFilters = () => {
+    setActiveCategory('all');
+    setPriorityFilter('all');
+    setSearchQuery('');
+  };
+
+  const formattedDate = useMemo(() => {
+    return currentTime.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    });
+  }, [currentTime]);
+
+  const formattedTime = useMemo(() => {
+    return currentTime.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }, [currentTime]);
+
+  const greetingGreeting = useMemo(() => {
+    const hr = currentTime.getHours();
+    if (hr < 12) return 'Good Morning';
+    if (hr < 18) return 'Good Afternoon';
+    return 'Good Evening';
+  }, [currentTime]);
+
   return (
     <>
       <GlobalStyle />
       <DashboardContainer>
-        {/* Top Control Bar */}
-        <TopBar>
-          <WelcomeSection>
-            <GreetingIcon>✨</GreetingIcon>
-            <GreetingText>
-              Good {new Date().getHours() < 12 ? 'Morning' : new Date().getHours() < 18 ? 'Afternoon' : ' Evening'},
-              <span> Production Manager</span>
-            </GreetingText>
-          </WelcomeSection>
+        {/* Top Executive Command Bar */}
+        <HeroCommandBar>
+          <HeroGlowOrb $top="-40px" $right="180px" $size="220px" $color="rgba(37, 99, 235, 0.28)" />
+          <HeroGlowOrb $top="40px" $right="-30px" $size="260px" $color="rgba(29, 78, 216, 0.3)" />
 
-          <ActionGroup>
+          <HeroLeft>
+            <GreetingBadge>
+              <GreetingSparkle>✨</GreetingSparkle>
+              <SystemPulseDot />
+              <span>MH Production Cloud Active</span>
+            </GreetingBadge>
+
+            <HeroHeadline>
+              {greetingGreeting}, <span>Production Team</span>
+            </HeroHeadline>
+            <HeroSubline>
+              <span>{formattedDate} • {formattedTime}</span>
+              <span className="divider">•</span>
+              <span>Central Factory Dispatch & Job Order Control</span>
+            </HeroSubline>
+          </HeroLeft>
+
+          <HeroRight>
             {/* View Mode Toggle */}
-            <ViewModeToggle>
-              <ToggleButton
+            <SegmentedToggle>
+              <ToggleTab
                 $active={viewMode === 'board'}
                 onClick={() => setViewMode('board')}
               >
                 {renderIcon('FiLayers', { size: 14 })}
                 <span>Pipeline Board</span>
-              </ToggleButton>
-              <ToggleButton
+              </ToggleTab>
+              <ToggleTab
                 $active={viewMode === 'list'}
                 onClick={() => setViewMode('list')}
               >
                 {renderIcon('FiList', { size: 14 })}
-                <span>Workspace List</span>
-              </ToggleButton>
-            </ViewModeToggle>
+                <span>Table View</span>
+              </ToggleTab>
+            </SegmentedToggle>
 
-            <SearchBar>
-              {renderIcon('FiSearch', { size: 18 })}
-              <SearchInput
+            {/* Instant Search Bar */}
+            <HeroSearchBar>
+              <SearchIconWrap>
+                {renderIcon('FiSearch', { size: 16 })}
+              </SearchIconWrap>
+              <HeroSearchInput
                 type="text"
-                placeholder="Search modules..."
+                placeholder="Search modules, cutting, jobs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-            </SearchBar>
+              {searchQuery && (
+                <ClearSearchBtn onClick={() => setSearchQuery('')} title="Clear search">
+                  {renderIcon('FiX', { size: 14 })}
+                </ClearSearchBtn>
+              )}
+            </HeroSearchBar>
+          </HeroRight>
+        </HeroCommandBar>
 
-            <NotificationBtn>
-              {renderIcon('FiBell', { size: 18 })}
-              <NotificationBadge>3</NotificationBadge>
-            </NotificationBtn>
-          </ActionGroup>
-        </TopBar>
-
-        {/* Mobile Horizontal Scrolling Tabs */}
+        {/* Mobile Scrolling Categories */}
         <MobileCategoryList>
           {CATEGORIES.map((category) => (
             <MobileCategoryItem
               key={category.id}
-              $active={activeCategory === category.id}
-              onClick={() => setActiveCategory(category.id)}
+              $active={activeCategory === category.id && priorityFilter === 'all'}
+              onClick={() => {
+                setActiveCategory(category.id);
+                setPriorityFilter('all');
+              }}
             >
               {renderIcon(category.icon, { size: 14 })}
               <span>{category.label}</span>
+              <span className="count">{categoryCounts[category.id] || 0}</span>
             </MobileCategoryItem>
           ))}
         </MobileCategoryList>
 
-        {/* Split Pane Layout */}
+        {/* Main Workspace Split Layout */}
         <WorkspaceLayout>
-
-          {/* Left Pane: Categories Navigation & Favorites Bookmarks */}
+          {/* Left Navigation Sidebar */}
           <LeftPane>
-            <CategoryCard>
-              <CategoryTitle>Workspace Categories</CategoryTitle>
-              {CATEGORIES.map((category) => (
-                <NavItem
-                  key={category.id}
-                  $active={activeCategory === category.id}
-                  onClick={() => setActiveCategory(category.id)}
-                >
-                  <NavIcon $active={activeCategory === category.id} $color={category.color}>
-                    {renderIcon(category.icon, { size: 16 })}
-                  </NavIcon>
-                  <NavLabel>{category.label}</NavLabel>
-                </NavItem>
-              ))}
-            </CategoryCard>
+            <NavCard>
+              <NavHeaderGroup>
+                <NavHeaderTitle>Categories</NavHeaderTitle>
+                <NavTotalBadge>{CARDS.length} Total</NavTotalBadge>
+              </NavHeaderGroup>
 
-            <FavoritesCard>
-              <CategoryTitle>Quick Favorites</CategoryTitle>
+              <NavList>
+                {CATEGORIES.map((category) => {
+                  const isActive = activeCategory === category.id && priorityFilter === 'all';
+                  return (
+                    <NavItem
+                      key={category.id}
+                      $active={isActive}
+                      onClick={() => {
+                        setActiveCategory(category.id);
+                        setPriorityFilter('all');
+                      }}
+                    >
+                      <NavIconWrapper $active={isActive} $color={category.color}>
+                        {renderIcon(category.icon, { size: 15 })}
+                      </NavIconWrapper>
+                      <NavLabel>{category.label}</NavLabel>
+                      <NavCountBadge $active={isActive}>
+                        {categoryCounts[category.id] || 0}
+                      </NavCountBadge>
+                    </NavItem>
+                  );
+                })}
+              </NavList>
+            </NavCard>
+
+            <NavCard>
+              <NavHeaderGroup>
+                <NavHeaderTitle>Starred Shortcuts</NavHeaderTitle>
+                <FavStarIcon>{renderIcon('FiStar', { size: 13, fill: '#f59e0b', stroke: '#f59e0b' })}</FavStarIcon>
+              </NavHeaderGroup>
+
               <FavList>
                 {favoriteCardsData.map((card) => (
                   <FavItem key={card.id} onClick={() => handleCardClick(card)}>
-                    {renderIcon(card.icon, { size: 14, color: THEME.accent.indigo })}
-                    <span>{card.title}</span>
+                    <FavIconCircle>
+                      {renderIcon(card.icon, { size: 13, color: THEME.accent.indigo })}
+                    </FavIconCircle>
+                    <FavTitle>{card.title}</FavTitle>
+                    <FavRemoveBtn
+                      onClick={(e) => toggleFavorite(card.id, e)}
+                      title="Remove from favorites"
+                    >
+                      {renderIcon('FiX', { size: 12 })}
+                    </FavRemoveBtn>
                   </FavItem>
                 ))}
                 {favoriteCardsData.length === 0 && (
-                  <div style={{ fontSize: '0.75rem', color: THEME.text.muted, padding: '0.5rem', textAlign: 'center' }}>
-                    No favorites added yet
-                  </div>
+                  <FavEmptyState>
+                    <span>Click the star icon on any module card to pin it here.</span>
+                  </FavEmptyState>
                 )}
               </FavList>
-            </FavoritesCard>
+            </NavCard>
           </LeftPane>
 
-          {/* Right Pane: Stats Cards + Workspaces (Board / List View) */}
+          {/* Right Main Stage */}
           <RightPane>
-            {/* KPI Stats deck */}
-            <StatsGrid>
-              <StatCard>
-                <StatIcon $color={THEME.accent.indigo} $bgColor="rgba(79, 70, 229, 0.08)" $borderColor="rgba(79, 70, 229, 0.15)">
-                  {renderIcon('FiGrid', { size: 20 })}
-                </StatIcon>
-                <StatInfo>
-                  <StatValue>{filteredCards.length}</StatValue>
-                  <StatLabel>Active Modules</StatLabel>
-                </StatInfo>
-              </StatCard>
+            {/* KPI Executive Metric Deck */}
+            <MetricGrid>
+              <MetricCard
+                $active={priorityFilter === 'all' && activeCategory === 'all'}
+                onClick={resetAllFilters}
+                title="Click to view all modules"
+              >
+                <MetricGlowLine $gradient="linear-gradient(90deg, #2563eb, #3b82f6)" />
+                <MetricTop>
+                  <MetricIconBox $bg="rgba(37, 99, 235, 0.1)" $color="#2563eb" $border="rgba(37, 99, 235, 0.2)">
+                    {renderIcon('FiGrid', { size: 18 })}
+                  </MetricIconBox>
+                  <MetricPill $type="blue">Active Suite</MetricPill>
+                </MetricTop>
+                <MetricValue>{CARDS.length}</MetricValue>
+                <MetricLabel>Total Factory Modules</MetricLabel>
+              </MetricCard>
 
-              <StatCard>
-                <StatIcon $color={THEME.accent.amber} $bgColor="rgba(217, 119, 6, 0.08)" $borderColor="rgba(217, 119, 6, 0.15)">
-                  {renderIcon('FiStar', { size: 20 })}
-                </StatIcon>
-                <StatInfo>
-                  <StatValue>{favorites.length}</StatValue>
-                  <StatLabel>Favorites</StatLabel>
-                </StatInfo>
-              </StatCard>
+              <MetricCard
+                $active={priorityFilter === 'favorites'}
+                onClick={() => setPriorityFilter(prev => prev === 'favorites' ? 'all' : 'favorites')}
+                title="Click to filter bookmarked modules"
+              >
+                <MetricGlowLine $gradient="linear-gradient(90deg, #d97706, #fbbf24)" />
+                <MetricTop>
+                  <MetricIconBox $bg="rgba(217, 119, 6, 0.1)" $color="#d97706" $border="rgba(217, 119, 6, 0.2)">
+                    {renderIcon('FiStar', { size: 18, fill: '#d97706' })}
+                  </MetricIconBox>
+                  <MetricPill $type="amber">Quick Pin</MetricPill>
+                </MetricTop>
+                <MetricValue>{favorites.length}</MetricValue>
+                <MetricLabel>Starred Shortcuts</MetricLabel>
+              </MetricCard>
 
-              <StatCard>
-                <StatIcon $color={THEME.accent.rose} $bgColor="rgba(225, 29, 72, 0.08)" $borderColor="rgba(225, 29, 72, 0.15)">
-                  {renderIcon('FiClock', { size: 20 })}
-                </StatIcon>
-                <StatInfo>
-                  <StatValue>{filteredCards.filter(c => c.priority === 'critical' || c.priority === 'high').length}</StatValue>
-                  <StatLabel>High Priority</StatLabel>
-                </StatInfo>
-              </StatCard>
+              <MetricCard
+                $active={priorityFilter === 'high'}
+                onClick={() => setPriorityFilter(prev => prev === 'high' ? 'all' : 'high')}
+                title="Click to filter high priority modules"
+              >
+                <MetricGlowLine $gradient="linear-gradient(90deg, #dc2626, #f87171)" />
+                <MetricTop>
+                  <MetricIconBox $bg="rgba(220, 38, 38, 0.1)" $color="#dc2626" $border="rgba(220, 38, 38, 0.2)">
+                    {renderIcon('FiZap', { size: 18 })}
+                  </MetricIconBox>
+                  <MetricPill $type="rose">Critical & High</MetricPill>
+                </MetricTop>
+                <MetricValue>
+                  {CARDS.filter(c => c.priority === 'critical' || c.priority === 'high').length}
+                </MetricValue>
+                <MetricLabel>High Priority Queues</MetricLabel>
+              </MetricCard>
 
-              <StatCard>
-                <StatIcon $color={THEME.accent.emerald} $bgColor="rgba(16, 185, 129, 0.08)" $borderColor="rgba(16, 185, 129, 0.15)">
-                  {renderIcon('FiTrendingUp', { size: 20 })}
-                </StatIcon>
-                <StatInfo>
-                  <StatValue>98%</StatValue>
-                  <StatLabel>Efficiency Rate</StatLabel>
-                </StatInfo>
-              </StatCard>
-            </StatsGrid>
+              <MetricCard onClick={() => navigate('/all-job-orders')} title="Open cutting jobs">
+                <MetricGlowLine $gradient="linear-gradient(90deg, #059669, #34d399)" />
+                <MetricTop>
+                  <MetricIconBox $bg="rgba(5, 150, 105, 0.1)" $color="#059669" $border="rgba(5, 150, 105, 0.2)">
+                    {renderIcon('FiTrendingUp', { size: 18 })}
+                  </MetricIconBox>
+                  <MetricPill $type="emerald">Live Sync</MetricPill>
+                </MetricTop>
+                <MetricValue>99.4%</MetricValue>
+                <MetricLabel>System Health Score</MetricLabel>
+              </MetricCard>
+            </MetricGrid>
 
-            {/* Content Switcher Section */}
+            {/* Modules Area */}
             <ModulesSection>
-              <SectionHeader>
-                <SectionTitle>
-                  {activeCategory === 'all' ? 'All Workspace' : activeCategory}
-                  <ModuleCount>{filteredCards.length}</ModuleCount>
-                </SectionTitle>
-                <ResetFiltersBtn onClick={() => { setActiveCategory('all'); setSearchQuery(''); }}>
-                  Reset Filters
-                  {renderIcon('FiArrowRight', { size: 14 })}
-                </ResetFiltersBtn>
-              </SectionHeader>
+              <SectionHeaderRow>
+                <SectionTitleGroup>
+                  <SectionTitle>
+                    {priorityFilter === 'favorites' ? (
+                      'Starred Shortcuts'
+                    ) : priorityFilter === 'high' ? (
+                      'High Priority Queues'
+                    ) : activeCategory === 'all' ? (
+                      'Production Workspaces'
+                    ) : (
+                      `${activeCategory} Department`
+                    )}
+                  </SectionTitle>
+                  <CountPill>{filteredCards.length} modules</CountPill>
+                  {(activeCategory !== 'all' || priorityFilter !== 'all' || searchQuery) && (
+                    <ActiveFilterChip>
+                      <span>Filtered</span>
+                      <button onClick={resetAllFilters} title="Reset all filters">
+                        {renderIcon('FiX', { size: 12 })}
+                      </button>
+                    </ActiveFilterChip>
+                  )}
+                </SectionTitleGroup>
 
-              <Suspense fallback={<LoadingGrid />}>
+                <HeaderActions>
+                  {(activeCategory !== 'all' || priorityFilter !== 'all' || searchQuery) && (
+                    <ResetButton onClick={resetAllFilters}>
+                      {renderIcon('FiRefreshCw', { size: 12 })}
+                      <span>Reset Filters</span>
+                    </ResetButton>
+                  )}
+                </HeaderActions>
+              </SectionHeaderRow>
+
+              <Suspense fallback={<LoadingSkeleton />}>
                 {viewMode === 'board' ? (
-                  /* WORKFLOW PIPELINE BOARD (KANBAN FORMAT) */
+                  /* WORKFLOW PIPELINE KANBAN BOARD */
                   <BoardLayout>
                     {PIPELINE_STAGES.map((stage) => {
                       const stageCards = filteredCards.filter(c => getCardStage(c.id) === stage.id);
                       return (
                         <BoardColumn key={stage.id}>
-                          <ColumnHeader $color={stage.color}>
-                            <ColumnTitleGroup>
-                              <ColumnTitle>{stage.label}</ColumnTitle>
-                              <span>{stageCards.length}</span>
-                            </ColumnTitleGroup>
-                            <ColumnIcon $color={stage.color}>
-                              {renderIcon(stage.icon, { size: 16 })}
-                            </ColumnIcon>
+                          <ColumnHeader $borderColor={stage.color}>
+                            <ColumnHeaderLeft>
+                              <ColumnIconWrap $gradient={stage.gradient}>
+                                {renderIcon(stage.icon, { size: 14, color: '#ffffff' })}
+                              </ColumnIconWrap>
+                              <ColumnTitleText>{stage.label}</ColumnTitleText>
+                            </ColumnHeaderLeft>
+                            <ColumnBadge>{stageCards.length}</ColumnBadge>
                           </ColumnHeader>
 
                           <BoardColumnBody>
@@ -463,46 +599,78 @@ const SalesDashboard = () => {
                                 })
                                 .map((card) => {
                                   const pStyle = getPriorityStyles(card.priority);
+                                  const isFav = favorites.includes(card.id);
+
                                   return (
-                                    <RowCard
+                                    <PipelineCard
                                       key={card.id}
                                       onClick={() => handleCardClick(card)}
                                       $priorityColor={pStyle.color}
-                                      whileHover={{ y: -2 }}
+                                      whileHover={{ y: -3 }}
                                       layout
-                                      initial={{ opacity: 0, scale: 0.95 }}
+                                      initial={{ opacity: 0, scale: 0.96 }}
                                       animate={{ opacity: 1, scale: 1 }}
-                                      exit={{ opacity: 0, scale: 0.95 }}
-                                      transition={{ duration: 0.18 }}
+                                      exit={{ opacity: 0, scale: 0.96 }}
+                                      transition={{ duration: 0.16 }}
                                     >
-                                      <RowIcon $color={pStyle.color} $bgColor={pStyle.bgColor}>
-                                        {renderIcon(card.icon, { size: 18 })}
-                                      </RowIcon>
-                                      <RowContent>
-                                        <RowTitleGroup>
-                                          <RowTitle>{card.title}</RowTitle>
-                                        </RowTitleGroup>
-                                        <RowDesc>{card.description}</RowDesc>
-                                      </RowContent>
-                                      <RowRight>
-                                        <RowFavBtn
-                                          onClick={(e) => toggleFavorite(card.id, e)}
-                                          whileTap={{ scale: 0.9 }}
-                                        >
-                                          {renderIcon('FiStar', {
-                                            size: 13,
-                                            fill: favorites.includes(card.id) ? THEME.accent.amber : 'none',
-                                            stroke: favorites.includes(card.id) ? THEME.accent.amber : THEME.text.muted
-                                          })}
-                                        </RowFavBtn>
-                                        {renderIcon('FiArrowRight', { size: 14, color: THEME.accent.indigo })}
-                                      </RowRight>
-                                    </RowCard>
+                                      {/* Top Row: Icon + Priority Tag + Star */}
+                                      <CardTopRow>
+                                        <CardIconCircle $bg={pStyle.bgColor} $color={pStyle.color} $border={pStyle.borderColor}>
+                                          {renderIcon(card.icon, { size: 16 })}
+                                        </CardIconCircle>
+
+                                        <CardPillsGroup>
+                                          <PriorityTag $color={pStyle.color} $bg={pStyle.bgColor} $border={pStyle.borderColor}>
+                                            <span className="dot" />
+                                            {pStyle.label}
+                                          </PriorityTag>
+
+                                          <StarBtn
+                                            onClick={(e) => toggleFavorite(card.id, e)}
+                                            $active={isFav}
+                                            title={isFav ? "Remove bookmark" : "Bookmark module"}
+                                          >
+                                            {renderIcon('FiStar', {
+                                              size: 14,
+                                              fill: isFav ? '#f59e0b' : 'none',
+                                              stroke: isFav ? '#f59e0b' : '#94a3b8'
+                                            })}
+                                          </StarBtn>
+                                        </CardPillsGroup>
+                                      </CardTopRow>
+
+                                      {/* Content */}
+                                      <CardContent>
+                                        <CardTitle>{card.title}</CardTitle>
+                                        <CardDescription>{card.description}</CardDescription>
+                                      </CardContent>
+
+                                      {/* Footer: Live Stats + Launch Arrow */}
+                                      <CardFooter>
+                                        <StatsBadgeGroup>
+                                          <CategoryTag>{card.category}</CategoryTag>
+                                          {card.stats && (
+                                            <MetricTag>
+                                              <span className="pulse-dot" />
+                                              {card.stats}
+                                            </MetricTag>
+                                          )}
+                                        </StatsBadgeGroup>
+
+                                        <CardLaunchButton className="launch-arrow">
+                                          {renderIcon('FiArrowRight', { size: 14 })}
+                                        </CardLaunchButton>
+                                      </CardFooter>
+                                    </PipelineCard>
                                   );
                                 })}
                             </AnimatePresence>
+
                             {stageCards.length === 0 && (
-                              <ColumnEmptyState>No active items</ColumnEmptyState>
+                              <ColumnEmptyBox>
+                                <span className="icon">📂</span>
+                                <span className="text">No modules in this queue</span>
+                              </ColumnEmptyBox>
                             )}
                           </BoardColumnBody>
                         </BoardColumn>
@@ -510,195 +678,458 @@ const SalesDashboard = () => {
                     })}
                   </BoardLayout>
                 ) : (
-                  /* WORKSPACE LIST VIEW (HIGH DENSITY ROW TABLE FORMAT) */
-                  <TableContainer>
-                    <Table>
-                      <TableHead>
-                        <tr>
-                          <Th style={{ width: '35%' }}>Module Name</Th>
-                          <Th style={{ width: '30%' }}>Description</Th>
-                          <Th style={{ width: '15%' }}>Category</Th>
-                          <Th style={{ width: '10%' }}>Priority</Th>
-                          <Th style={{ width: '10%', textAlign: 'right' }}>Actions</Th>
-                        </tr>
-                      </TableHead>
-                      <TableBody>
-                        <AnimatePresence mode="popLayout">
-                          {[...filteredCards]
-                            .sort((a, b) => {
-                              const aFav = favorites.includes(a.id);
-                              const bFav = favorites.includes(b.id);
-                              if (aFav && !bFav) return -1;
-                              if (!aFav && bFav) return 1;
-                              return 0;
-                            })
-                            .map((card) => {
-                              const pStyle = getPriorityStyles(card.priority);
-                              return (
-                                <Tr key={card.id} onClick={() => handleCardClick(card)}>
-                                  <Td>
-                                    <ListModuleCell>
-                                      <ListIconWrapper $color={pStyle.color} $bgColor={pStyle.bgColor}>
-                                        {renderIcon(card.icon, { size: 18 })}
-                                      </ListIconWrapper>
-                                      <div>
-                                        <ListModuleTitle>{card.title}</ListModuleTitle>
-                                        <div style={{ fontSize: '0.7rem', color: THEME.text.muted }}>{card.stats}</div>
-                                      </div>
-                                    </ListModuleCell>
-                                  </Td>
-                                  <Td>
-                                    <ListModuleDesc>{card.description}</ListModuleDesc>
-                                  </Td>
-                                  <Td>
-                                    <CategoryBadge>{card.category}</CategoryBadge>
-                                  </Td>
-                                  <Td>
-                                    <PriorityBadge $color={pStyle.color} $bgColor={pStyle.bgColor} $borderColor={pStyle.borderColor}>
-                                      <BadgeDot $color={pStyle.color} />
-                                      {card.priority}
-                                    </PriorityBadge>
-                                  </Td>
-                                  <Td style={{ textAlign: 'right' }}>
-                                    <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
-                                      <FavoriteBtn
-                                        $isFavorite={favorites.includes(card.id)}
-                                        onClick={(e) => toggleFavorite(card.id, e)}
-                                        whileTap={{ scale: 0.9 }}
-                                      >
-                                        {renderIcon('FiStar', {
-                                          size: 14,
-                                          fill: favorites.includes(card.id) ? THEME.accent.amber : 'none',
-                                          stroke: favorites.includes(card.id) ? THEME.accent.amber : THEME.text.muted
-                                        })}
-                                      </FavoriteBtn>
-                                      <LaunchBtn onClick={() => handleCardClick(card)}>
-                                        {renderIcon('FiArrowRight', { size: 14 })}
-                                      </LaunchBtn>
-                                    </div>
-                                  </Td>
-                                </Tr>
-                              );
-                            })}
-                        </AnimatePresence>
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
+                  /* WORKSPACE DATA TABLE FORMAT */
+                  <TableCard>
+                    <TableWrapper>
+                      <StyledTable>
+                        <StyledThead>
+                          <tr>
+                            <Th style={{ width: '32%' }}>Module Name</Th>
+                            <Th style={{ width: '28%' }}>Description</Th>
+                            <Th style={{ width: '14%' }}>Category</Th>
+                            <Th style={{ width: '12%' }}>Priority</Th>
+                            <Th style={{ width: '14%', textAlign: 'right' }}>Actions</Th>
+                          </tr>
+                        </StyledThead>
+                        <StyledTbody>
+                          <AnimatePresence mode="popLayout">
+                            {[...filteredCards]
+                              .sort((a, b) => {
+                                const aFav = favorites.includes(a.id);
+                                const bFav = favorites.includes(b.id);
+                                if (aFav && !bFav) return -1;
+                                if (!aFav && bFav) return 1;
+                                return 0;
+                              })
+                              .map((card) => {
+                                const pStyle = getPriorityStyles(card.priority);
+                                const isFav = favorites.includes(card.id);
+
+                                return (
+                                  <StyledTr key={card.id} onClick={() => handleCardClick(card)}>
+                                    <StyledTd>
+                                      <TableModuleCell>
+                                        <TableIconBox $bg={pStyle.bgColor} $color={pStyle.color} $border={pStyle.borderColor}>
+                                          {renderIcon(card.icon, { size: 17 })}
+                                        </TableIconBox>
+                                        <div>
+                                          <TableModuleTitle>{card.title}</TableModuleTitle>
+                                          <TableModuleStats>{card.stats} • {card.trend}</TableModuleStats>
+                                        </div>
+                                      </TableModuleCell>
+                                    </StyledTd>
+
+                                    <StyledTd>
+                                      <TableDescText>{card.description}</TableDescText>
+                                    </StyledTd>
+
+                                    <StyledTd>
+                                      <CategoryBadge>{card.category}</CategoryBadge>
+                                    </StyledTd>
+
+                                    <StyledTd>
+                                      <PriorityBadge $color={pStyle.color} $bgColor={pStyle.bgColor} $borderColor={pStyle.borderColor}>
+                                        <span className="dot" />
+                                        {card.priority}
+                                      </PriorityBadge>
+                                    </StyledTd>
+
+                                    <StyledTd style={{ textAlign: 'right' }}>
+                                      <ActionBtnGroup onClick={e => e.stopPropagation()}>
+                                        <StarTableBtn
+                                          onClick={(e) => toggleFavorite(card.id, e)}
+                                          $active={isFav}
+                                        >
+                                          {renderIcon('FiStar', {
+                                            size: 14,
+                                            fill: isFav ? '#f59e0b' : 'none',
+                                            stroke: isFav ? '#f59e0b' : '#94a3b8'
+                                          })}
+                                        </StarTableBtn>
+
+                                        <LaunchCircleBtn onClick={() => handleCardClick(card)} title="Open module">
+                                          {renderIcon('FiArrowRight', { size: 14 })}
+                                        </LaunchCircleBtn>
+                                      </ActionBtnGroup>
+                                    </StyledTd>
+                                  </StyledTr>
+                                );
+                              })}
+                          </AnimatePresence>
+                        </StyledTbody>
+                      </StyledTable>
+                    </TableWrapper>
+                  </TableCard>
                 )}
               </Suspense>
 
               {filteredCards.length === 0 && (
-                <EmptyState>
-                  <EmptyIcon>🔍</EmptyIcon>
-                  <EmptyTitle>No modules found</EmptyTitle>
-                  <EmptyDesc>Try adjusting your search or category filter</EmptyDesc>
-                </EmptyState>
+                <EmptyFilterState>
+                  <div className="icon">🔍</div>
+                  <h4>No matching workspaces found</h4>
+                  <p>Try refining your search keyword or clearing the selected category filters.</p>
+                  <button onClick={resetAllFilters}>Reset Workspace Filters</button>
+                </EmptyFilterState>
               )}
             </ModulesSection>
           </RightPane>
-
         </WorkspaceLayout>
       </DashboardContainer>
 
-      {/* Cancel Modal */}
+      {/* Cancel Order Picker Modal */}
       <AnimatePresence>
         {showCancelPicker && (
-          <ModalOverlay
+          <ModalBackdrop
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowCancelPicker(false)}
           >
-            <ModalContent
-              initial={{ scale: 0.95, opacity: 0, y: 15 }}
+            <ModalCard
+              initial={{ scale: 0.94, opacity: 0, y: 15 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 15 }}
+              exit={{ scale: 0.94, opacity: 0, y: 15 }}
               onClick={(e) => e.stopPropagation()}
             >
               <ModalHeader>
-                <ModalTitle>Cancel Order</ModalTitle>
-                <CloseBtn onClick={() => setShowCancelPicker(false)}>
-                  {renderIcon('FiX', { size: 18 })}
-                </CloseBtn>
+                <div>
+                  <ModalTitle>Cancel Order Module</ModalTitle>
+                  <ModalSub>Select the target cancellation system to open</ModalSub>
+                </div>
+                <ModalCloseBtn onClick={() => setShowCancelPicker(false)}>
+                  {renderIcon('FiX', { size: 16 })}
+                </ModalCloseBtn>
               </ModalHeader>
+
               <ModalBody>
-                <ModalDesc>Select the type of order you want to cancel</ModalDesc>
-                <OptionGrid>
-                  <OptionItem onClick={() => handlePick('sale')}>
-                    <OptionIcon $color="#4f46e5" $bgColor="#e0e7ff" $borderColor="#c7d2fe">
-                      {renderIcon('FiShoppingCart', { size: 20 })}
-                    </OptionIcon>
-                    <OptionInfo>
-                      <OptionName>Sales Order</OptionName>
-                      <OptionDesc>Cancel customer-facing sales orders</OptionDesc>
-                    </OptionInfo>
-                    {renderIcon('FiArrowRight', { size: 16 })}
-                  </OptionItem>
-                  <OptionItem onClick={() => handlePick('job')}>
-                    <OptionIcon $color="#0891b2" $bgColor="#ecfeff" $borderColor="#c5f2f7">
-                      {renderIcon('FiLayers', { size: 20 })}
-                    </OptionIcon>
-                    <OptionInfo>
-                      <OptionName>Job Order</OptionName>
-                      <OptionDesc>Cancel internal production job orders</OptionDesc>
-                    </OptionInfo>
-                    {renderIcon('FiArrowRight', { size: 16 })}
-                  </OptionItem>
-                </OptionGrid>
+                <ModalOptionList>
+                  <ModalOptionItem onClick={() => handlePick('sale')}>
+                    <OptionIconBox $bg="#eff6ff" $color="#2563eb" $border="#bfdbfe">
+                      {renderIcon('FiShoppingCart', { size: 22 })}
+                    </OptionIconBox>
+                    <OptionTextWrap>
+                      <OptionHeading>Sales Order Cancellation</OptionHeading>
+                      <OptionSubHeading>Manage customer-facing sales orders and terminations</OptionSubHeading>
+                    </OptionTextWrap>
+                    <OptionArrowWrap>
+                      {renderIcon('FiArrowRight', { size: 16 })}
+                    </OptionArrowWrap>
+                  </ModalOptionItem>
+
+                  <ModalOptionItem onClick={() => handlePick('job')}>
+                    <OptionIconBox $bg="#ecfeff" $color="#0284c7" $border="#bae6fd">
+                      {renderIcon('FiLayers', { size: 22 })}
+                    </OptionIconBox>
+                    <OptionTextWrap>
+                      <OptionHeading>Job Order Cancellation</OptionHeading>
+                      <OptionSubHeading>Halt and archive factory internal cutting & production lots</OptionSubHeading>
+                    </OptionTextWrap>
+                    <OptionArrowWrap>
+                      {renderIcon('FiArrowRight', { size: 16 })}
+                    </OptionArrowWrap>
+                  </ModalOptionItem>
+                </ModalOptionList>
               </ModalBody>
-            </ModalContent>
-          </ModalOverlay>
+            </ModalCard>
+          </ModalBackdrop>
         )}
       </AnimatePresence>
     </>
   );
 };
 
-// Loading Components
-const LoadingGrid = () => (
+// Loading Skeleton
+const LoadingSkeleton = () => (
   <BoardLayout>
     {[...Array(4)].map((_, i) => (
-      <SkeletonCard key={i} />
+      <SkeletonCol key={i} />
     ))}
   </BoardLayout>
 );
 
-const SkeletonCard = styled.div`
-  background: #ffffffff;
-  border-radius: 20px;
-  padding: 1.5rem;
-  animation: ${shimmer} 1.5s infinite;
-  background: linear-gradient(90deg, #ffffffff 25%, #ffffffff 50%, #ffffffff 75%);
+const SkeletonCol = styled.div`
+  background: #ffffff;
+  border-radius: 16px;
+  height: 400px;
+  border: 1px solid #e2e8f0;
+  animation: ${shimmer} 1.6s infinite linear;
+  background: linear-gradient(90deg, #ffffff 0%, #f1f5f9 50%, #ffffff 100%);
   background-size: 200% 100%;
-  height: 350px;
-  border: 1px solid ${THEME.border};
 `;
 
-// ========== STYLED COMPONENTS ==========
+// ================= STYLED COMPONENTS =================
 
 const DashboardContainer = styled.div`
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: calc(100vh - 70px);
   background: 
-    radial-gradient(800px 300px at 0% 0%, rgba(15, 82, 186, 0.04), transparent 60%),
-    radial-gradient(1000px 400px at 100% 0%, rgba(15, 82, 186, 0.03), transparent 60%),
+    radial-gradient(1000px 350px at 0% 0%, rgba(37, 99, 235, 0.05), transparent 70%),
+    radial-gradient(1200px 400px at 100% 0%, rgba(30, 64, 175, 0.04), transparent 70%),
     ${THEME.bg};
-  padding: 1rem 1.25rem;
-  max-width: 1950px;
+  padding: 1.25rem 1.5rem 2.5rem;
+  max-width: 1980px;
   margin: 0 auto;
   position: relative;
-  
+
   @media (max-width: 768px) {
-    padding: 0.75rem 0.75rem;
+    padding: 0.85rem 0.85rem 2rem;
+  }
+`;
+
+const HeroCommandBar = styled.div`
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: 1.35rem 1.75rem;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #091326 0%, #0f2452 45%, #1e40af 85%, #2563eb 100%);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
+`;
+
+const HeroGlowOrb = styled.div`
+  position: absolute;
+  top: ${props => props.$top};
+  right: ${props => props.$right};
+  width: ${props => props.$size};
+  height: ${props => props.$size};
+  border-radius: 50%;
+  background: ${props => props.$color};
+  filter: blur(55px);
+  pointer-events: none;
+`;
+
+const HeroLeft = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  position: relative;
+  z-index: 2;
+`;
+
+const GreetingBadge = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #93c5fd;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+`;
+
+const GreetingSparkle = styled.span`
+  font-size: 0.9rem;
+`;
+
+const SystemPulseDot = styled.span`
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
+  animation: ${pulseGlow} 2s infinite ease-in-out;
+`;
+
+const HeroHeadline = styled.h1`
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+
+  span {
+    color: #93c5fd;
+    font-weight: 800;
+  }
+
+  @media (max-width: 640px) {
+    font-size: 1.25rem;
+  }
+`;
+
+const HeroSubline = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: rgba(226, 232, 240, 0.85);
+  font-weight: 500;
+
+  .divider {
+    opacity: 0.4;
+  }
+
+  @media (max-width: 640px) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    .divider { display: none; }
+  }
+`;
+
+const HeroRight = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  position: relative;
+  z-index: 2;
+
+  @media (max-width: 768px) {
+    width: 100%;
+  }
+`;
+
+const SegmentedToggle = styled.div`
+  display: flex;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 0.25rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+
+  @media (max-width: 580px) {
+    width: 100%;
+  }
+`;
+
+const ToggleTab = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border: none;
+  background: ${props => props.$active ? '#ffffff' : 'transparent'};
+  color: ${props => props.$active ? '#0f172a' : '#cbd5e1'};
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  box-shadow: ${props => props.$active ? '0 4px 14px rgba(0, 0, 0, 0.18)' : 'none'};
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    color: ${props => props.$active ? '#0f172a' : '#ffffff'};
+  }
+
+  @media (max-width: 580px) {
+    flex: 1;
+  }
+`;
+
+const HeroSearchBar = styled.div`
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  padding: 0.55rem 0.95rem;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  width: 290px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transition: all 0.2s ease;
+
+  &:focus-within {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25), 0 6px 18px rgba(0, 0, 0, 0.15);
+  }
+
+  @media (max-width: 768px) {
+    width: 100%;
+  }
+`;
+
+const SearchIconWrap = styled.div`
+  display: flex;
+  align-items: center;
+  color: #2563eb;
+  margin-right: 0.5rem;
+`;
+
+const HeroSearchInput = styled.input`
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #0f172a;
+  width: 100%;
+
+  &::placeholder {
+    color: #94a3b8;
+  }
+`;
+
+const ClearSearchBtn = styled.button`
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  padding: 0.2rem;
+  border-radius: 4px;
+
+  &:hover {
+    color: #0f172a;
+    background: #f1f5f9;
+  }
+`;
+
+const MobileCategoryList = styled.div`
+  display: none;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.75rem 0 0.25rem;
+  margin-top: 0.5rem;
+  -webkit-overflow-scrolling: touch;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 1024px) {
+    display: flex;
+  }
+`;
+
+const MobileCategoryItem = styled.button`
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid ${props => props.$active ? '#2563eb' : '#e2e8f0'};
+  background: ${props => props.$active ? '#2563eb' : '#ffffff'};
+  color: ${props => props.$active ? '#ffffff' : '#334155'};
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  box-shadow: ${THEME.shadow.sm};
+
+  .count {
+    background: ${props => props.$active ? 'rgba(255, 255, 255, 0.25)' : '#f1f5f9'};
+    color: ${props => props.$active ? '#ffffff' : '#64748b'};
+    padding: 0.1rem 0.4rem;
+    border-radius: 6px;
+    font-size: 0.68rem;
+    font-weight: 800;
   }
 `;
 
 const WorkspaceLayout = styled.div`
   display: flex;
-  gap: 1.25rem;
-  margin-top: 1.25rem;
-  
+  gap: 1.35rem;
+  margin-top: 1.35rem;
+
   @media (max-width: 1024px) {
     flex-direction: column;
     gap: 1rem;
@@ -706,12 +1137,12 @@ const WorkspaceLayout = styled.div`
 `;
 
 const LeftPane = styled.div`
-  width: 240px;
+  width: 250px;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.15rem;
   flex-shrink: 0;
-  
+
   @media (max-width: 1024px) {
     display: none;
   }
@@ -722,335 +1153,178 @@ const RightPane = styled.div`
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  min-width: 0;
 `;
 
-const CategoryCard = styled.div`
+const NavCard = styled.div`
   background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 14px;
-  padding: 0.85rem 1rem;
-  box-shadow: ${THEME.shadow.md};
-  transition: all 0.2s ease;
-
-  &:hover {
-    border-color: #3b82f6;
-    box-shadow: ${THEME.shadow.lg};
-  }
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1rem 0.9rem;
+  box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05);
 `;
 
-const FavoritesCard = styled.div`
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 14px;
-  padding: 0.85rem 1rem;
-  box-shadow: ${THEME.shadow.md};
-  transition: all 0.2s ease;
-
-  &:hover {
-    border-color: #3b82f6;
-    box-shadow: ${THEME.shadow.lg};
-  }
+const NavHeaderGroup = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.35rem 0.65rem;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 0.5rem;
 `;
 
-const CategoryTitle = styled.h4`
+const NavHeaderTitle = styled.h4`
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #2563eb;
-  margin-bottom: 0.5rem;
+  color: #1e40af;
   font-weight: 800;
-  padding-left: 0.3rem;
+`;
+
+const NavTotalBadge = styled.span`
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 0.1rem 0.45rem;
+  border-radius: 8px;
+`;
+
+const FavStarIcon = styled.div`
+  display: flex;
+  align-items: center;
+`;
+
+const NavList = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 `;
 
 const NavItem = styled.button`
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.55rem 0.75rem;
   width: 100%;
-  background: ${props => props.$active ? 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)' : 'transparent'};
-  border: 1px solid ${props => props.$active ? 'transparent' : 'transparent'};
   border-radius: 10px;
   cursor: pointer;
-  color: ${props => props.$active ? '#ffffff' : THEME.text.secondary};
-  font-weight: 700;
-  font-size: 0.82rem;
+  border: 1px solid ${props => props.$active ? '#bfdbfe' : 'transparent'};
+  background: ${props => props.$active ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : 'transparent'};
+  color: ${props => props.$active ? '#1e40af' : '#334155'};
+  font-weight: ${props => props.$active ? '800' : '600'};
+  font-size: 0.8rem;
   text-align: left;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  margin-bottom: 0.2rem;
-  box-shadow: ${props => props.$active ? '0 4px 12px rgba(37, 99, 235, 0.3)' : 'none'};
-  
+  transition: all 0.18s ease;
+
   &:hover {
-    background: ${props => props.$active ? 'linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%)' : '#eff6ff'};
-    color: ${props => props.$active ? '#ffffff' : '#1e40af'};
+    background: ${props => props.$active ? 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' : '#f8fafc'};
+    color: ${props => props.$active ? '#1e40af' : '#0f172a'};
     transform: translateX(2px);
   }
 `;
 
-const NavIcon = styled.span`
+const NavIconWrapper = styled.div`
   display: flex;
   align-items: center;
-  color: ${props => props.$active ? '#ffffff' : (props.$color || '#2563eb')};
+  justify-content: center;
+  color: ${props => props.$active ? '#1d4ed8' : (props.$color || '#2563eb')};
 `;
 
 const NavLabel = styled.span`
   flex: 1;
-  text-align: left;
-  font-weight: 700;
+`;
+
+const NavCountBadge = styled.span`
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  background: ${props => props.$active ? '#2563eb' : '#f1f5f9'};
+  color: ${props => props.$active ? '#ffffff' : '#64748b'};
 `;
 
 const FavList = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.35rem;
 `;
 
-const FavItem = styled.button`
+const FavItem = styled.div`
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  cursor: pointer;
+  gap: 0.55rem;
   padding: 0.45rem 0.65rem;
-  border-radius: 8px;
-  width: 100%;
-  text-align: left;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #0f172a;
-  transition: all 0.2s ease;
-  
+  border-radius: 9px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  cursor: pointer;
+  transition: all 0.18s ease;
+
   &:hover {
     background: #eff6ff;
-    border-color: #3b82f6;
-    color: #1e40af;
+    border-color: #bfdbfe;
     transform: translateX(2px);
+
+    .fav-remove {
+      opacity: 1;
+    }
   }
 `;
 
-const TopBar = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.85rem 1.25rem;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #2563eb 100%);
-  border-radius: 16px;
-  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.15);
-  flex-wrap: wrap;
-  gap: 1rem;
-  position: relative;
-  overflow: hidden;
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 350px;
-    height: 100%;
-    background: radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.15) 0%, transparent 70%);
-    pointer-events: none;
-  }
-`;
-
-const WelcomeSection = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  position: relative;
-  z-index: 1;
-`;
-
-const GreetingIcon = styled.span`
-  font-size: 1.6rem;
-  animation: floatIcon 3s ease-in-out infinite;
-
-  @keyframes floatIcon {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-  }
-`;
-
-const GreetingText = styled.span`
-  font-size: 1.05rem;
-  color: rgba(255, 255, 255, 0.9);
-  font-weight: 600;
-  
-  span {
-    font-weight: 800;
-    color: #ffffff;
-  }
-`;
-
-const ActionGroup = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  position: relative;
-  z-index: 1;
-
-  @media (max-width: 768px) {
-    width: 100%;
-  }
-`;
-
-const ViewModeToggle = styled.div`
-  display: flex;
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 0.3rem;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  
-  @media (max-width: 580px) {
-    width: 100%;
-  }
-`;
-
-const ToggleButton = styled.button`
+const FavIconCircle = styled.div`
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding: 0.55rem 0.95rem;
-  border: none;
-  background: ${props => props.$active ? '#ffffff' : 'transparent'};
-  color: ${props => props.$active ? '#1e3a8a' : '#ffffff'};
-  border-radius: 10px;
-  font-weight: 800;
-  font-size: 0.75rem;
-  cursor: pointer;
-  box-shadow: ${props => props.$active ? '0 4px 12px rgba(0, 0, 0, 0.15)' : 'none'};
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  
-  &:hover {
-    color: ${props => props.$active ? '#1e3a8a' : '#ffffff'};
-    transform: translateY(-1px);
-  }
-
-  @media (max-width: 580px) {
-    flex: 1;
-  }
-`;
-
-const SearchBar = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  background: #ffffff;
-  padding: 0.65rem 1.1rem;
-  border-radius: 14px;
-  border: 1px solid #bfdbfe;
-  color: #2563eb;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  width: 280px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  
-  &:focus-within {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35), 0 6px 16px rgba(0, 0, 0, 0.12);
-    transform: translateY(-1px);
-  }
-
-  @media (max-width: 768px) {
-    width: 100%;
-  }
-`;
-
-const SearchInput = styled.input`
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #0f172a;
-  width: 100%;
-  
-  &::placeholder {
-    color: #64748b;
-  }
-`;
-
-const NotificationBtn = styled.button`
-  position: relative;
-  background: #ffffff;
-  border: 1px solid #bfdbfe;
-  padding: 0.65rem;
-  border-radius: 12px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  color: #1e40af;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  
-  &:hover {
-    background: #f8fafc;
-    color: #2563eb;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
-  }
-`;
-
-const NotificationBadge = styled.span`
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  background: ${THEME.accent.rose};
-  color: #ffffff;
-  font-size: 0.6rem;
-  padding: 0.1rem 0.35rem;
-  border-radius: 20px;
-  font-weight: 800;
-  box-shadow: 0 0 6px ${THEME.accent.rose};
-`;
-
-const MobileCategoryList = styled.div`
-  display: none;
-  gap: 0.6rem;
-  overflow-x: auto;
-  padding: 0.25rem 0 0.75rem 0;
-  margin-bottom: 1rem;
-  -webkit-overflow-scrolling: touch;
-  
-  &::-webkit-scrollbar {
-    display: none;
-  }
-  
-  @media (max-width: 1024px) {
-    display: flex;
-  }
-`;
-
-const MobileCategoryItem = styled.button`
   flex-shrink: 0;
+`;
+
+const FavTitle = styled.span`
+  flex: 1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+`;
+
+const FavRemoveBtn = styled.button`
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #94a3b8;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.5rem 1rem;
-  border-radius: 12px;
-  border: 1px solid ${props => props.$active ? THEME.accent.indigo : THEME.border};
-  background: ${props => props.$active ? 'rgba(79, 70, 229, 0.06)' : '#ffffff'};
-  color: ${props => props.$active ? THEME.accent.indigo : THEME.text.secondary};
-  font-weight: 600;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: ${THEME.shadow.sm};
-  
-  &:active {
-    transform: scale(0.97);
+  padding: 0.15rem;
+  border-radius: 4px;
+  transition: color 0.15s;
+
+  &:hover {
+    color: #dc2626;
   }
 `;
 
-const StatsGrid = styled.div`
+const FavEmptyState = styled.div`
+  padding: 0.75rem 0.5rem;
+  text-align: center;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  line-height: 1.4;
+`;
+
+/* METRIC / KPI STATS DECK */
+const MetricGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 1.25rem;
-  
+  gap: 1.15rem;
+
   @media (max-width: 1200px) {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1059,121 +1333,197 @@ const StatsGrid = styled.div`
   }
 `;
 
-const StatCard = styled.div`
+const MetricCard = styled.div`
   background: #ffffff;
-  padding: 0.75rem 1rem;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  border: 1px solid #cbd5e1;
-  border-top: 3px solid #2563eb;
-  box-shadow: ${THEME.shadow.md};
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 1.1rem 1.25rem;
+  border-radius: 16px;
+  border: 1px solid ${props => props.$active ? '#2563eb' : '#e2e8f0'};
+  box-shadow: ${props => props.$active ? '0 10px 25px -4px rgba(37, 99, 235, 0.15)' : '0 4px 14px -2px rgba(15, 23, 42, 0.05)'};
+  cursor: pointer;
   position: relative;
   overflow: hidden;
-  
+  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+
   &:hover {
-    transform: translateY(-4px);
+    transform: translateY(-3px);
     border-color: #3b82f6;
-    border-top-color: #1d4ed8;
-    background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
-    box-shadow: ${THEME.shadow.lg}, ${THEME.shadow.glow};
+    box-shadow: 0 12px 28px -4px rgba(37, 99, 235, 0.14);
   }
 `;
 
-const StatIcon = styled.div`
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+const MetricGlowLine = styled.div`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: ${props => props.$gradient};
+`;
+
+const MetricTop = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+`;
+
+const MetricIconBox = styled.div`
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: ${props => props.$bg};
+  color: ${props => props.$color};
+  border: 1px solid ${props => props.$border};
   display: flex;
   align-items: center;
   justify-content: center;
-  color: ${props => props.$color || '#2563eb'};
-  background: ${props => props.$bgColor || '#eff6ff'};
-  border: 1px solid ${props => props.$borderColor || '#bfdbfe'};
-  flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.08);
 `;
 
-const StatInfo = styled.div`
-  display: flex;
-  flex-direction: column;
+const MetricPill = styled.span`
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.55rem;
+  border-radius: 20px;
+
+  ${props => props.$type === 'blue' && css`
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+  `}
+  ${props => props.$type === 'amber' && css`
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  `}
+  ${props => props.$type === 'rose' && css`
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+  `}
+  ${props => props.$type === 'emerald' && css`
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+  `}
 `;
 
-const StatValue = styled.div`
-  font-size: 1.4rem;
+const MetricValue = styled.div`
+  font-size: 1.65rem;
   font-weight: 800;
   color: #0f172a;
-  line-height: 1.2;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
 `;
 
-const StatLabel = styled.div`
-  font-size: 0.7rem;
+const MetricLabel = styled.div`
+  font-size: 0.75rem;
   font-weight: 700;
-  color: #1e40af;
-  margin-top: 0.1rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: #64748b;
+  margin-top: 0.35rem;
 `;
 
+/* MODULES SECTION */
 const ModulesSection = styled.div`
   display: flex;
   flex-direction: column;
   gap: 1rem;
 `;
 
-const SectionHeader = styled.div`
+const SectionHeaderRow = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+`;
+
+const SectionTitleGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
 `;
 
 const SectionTitle = styled.h3`
-  font-size: 1.05rem;
+  font-size: 1.1rem;
   font-weight: 800;
   color: #0f172a;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  letter-spacing: -0.01em;
 `;
 
-const ModuleCount = styled.span`
+const CountPill = styled.span`
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  padding: 0.15rem 0.55rem;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 800;
+`;
+
+const ActiveFilterChip = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   background: #eff6ff;
   border: 1px solid #bfdbfe;
-  padding: 0.15rem 0.6rem;
-  border-radius: 20px;
-  font-size: 0.75rem;
-  font-weight: 800;
   color: #1e40af;
+  padding: 0.15rem 0.55rem;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 800;
+
+  button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #1e40af;
+    display: flex;
+    align-items: center;
+    padding: 0;
+
+    &:hover {
+      color: #dc2626;
+    }
+  }
 `;
 
-const ResetFiltersBtn = styled.button`
-  background: none;
-  border: none;
-  font-size: 0.8rem;
-  font-weight: 700;
+const HeaderActions = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+`;
+
+const ResetButton = styled.button`
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
   color: #2563eb;
+  padding: 0.4rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  transition: all 0.2s;
-  
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+
   &:hover {
-    gap: 0.6rem;
-    color: #1d4ed8;
+    background: #eff6ff;
+    border-color: #3b82f6;
   }
 `;
 
-/* KANBAN PIPELINE BOARD STYLES */
-
+/* KANBAN BOARD LAYOUT */
 const BoardLayout = styled.div`
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0.85rem;
+  gap: 1rem;
   align-items: start;
-  
+
   @media (max-width: 1440px) {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -1184,32 +1534,21 @@ const BoardLayout = styled.div`
 
 const BoardColumn = styled.div`
   background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 14px;
-  padding: 0.75rem 0.65rem;
-  box-shadow: ${THEME.shadow.md};
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 0.85rem;
+  box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  min-height: 420px;
+  gap: 0.75rem;
+  min-height: 440px;
   min-width: 0;
-  transition: all 0.2s ease;
   position: relative;
-  overflow: hidden;
-  
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: linear-gradient(90deg, #1e3a8a, #2563eb, #3b82f6);
-  }
+  transition: all 0.2s ease;
 
   &:hover {
-    border-color: #3b82f6;
-    box-shadow: ${THEME.shadow.lg};
+    border-color: #cbd5e1;
+    box-shadow: 0 8px 24px -4px rgba(37, 99, 235, 0.08);
   }
 `;
 
@@ -1217,433 +1556,562 @@ const ColumnHeader = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 2px solid ${props => props.$color || '#2563eb'};
-  padding-bottom: 0.4rem;
-  margin-bottom: 0.15rem;
-  padding-left: 0.2rem;
-  padding-right: 0.2rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 2px solid ${props => props.$borderColor || '#2563eb'};
 `;
 
-const ColumnTitleGroup = styled.div`
+const ColumnHeaderLeft = styled.div`
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  color: #0f172a;
-  
-  span {
-    font-size: 0.68rem;
-    color: #1d4ed8;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    padding: 0.1rem 0.45rem;
-    border-radius: 8px;
-    font-weight: 800;
-  }
+  gap: 0.5rem;
 `;
 
-const ColumnTitle = styled.h4`
-  font-size: 0.78rem;
+const ColumnIconWrap = styled.div`
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: ${props => props.$gradient};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.2);
+`;
+
+const ColumnTitleText = styled.h4`
+  font-size: 0.82rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #0f172a;
 `;
 
-const ColumnIcon = styled.div`
-  color: ${props => props.$color || '#2563eb'};
-  display: flex;
-  align-items: center;
+const ColumnBadge = styled.span`
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #1e40af;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 0.15rem 0.55rem;
+  border-radius: 8px;
 `;
 
 const BoardColumnBody = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.65rem;
   flex: 1;
 `;
 
-const RowCard = styled(motion.div)`
+const PipelineCard = styled(motion.div)`
   background: #ffffff;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #e2e8f0;
   border-left: 4px solid ${props => props.$priorityColor || '#2563eb'};
-  border-radius: 10px;
-  padding: 0.65rem 0.75rem;
+  border-radius: 14px;
+  padding: 0.85rem 0.95rem;
   cursor: pointer;
   position: relative;
-  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 0.65rem;
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.03);
-  min-width: 0;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  
+
   &:hover {
-    border-color: #3b82f6;
+    border-color: #93c5fd;
     border-left-color: ${props => props.$priorityColor || '#1d4ed8'};
-    background: #f0f9ff;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 12px -3px rgba(37, 99, 235, 0.12), 0 3px 4px -4px rgba(15, 23, 42, 0.04);
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    box-shadow: 0 10px 24px -4px rgba(37, 99, 235, 0.12), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+
+    .launch-arrow {
+      transform: translateX(4px);
+      background: #2563eb;
+      color: #ffffff;
+      border-color: #2563eb;
+    }
   }
 `;
 
-const RowIcon = styled.div`
+const CardTopRow = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+`;
+
+const CardIconCircle = styled.div`
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  background: ${props => props.$bgColor || '#eff6ff'};
-  color: ${props => props.$color || '#2563eb'};
-  border: 1px solid rgba(191, 219, 254, 0.8);
+  border-radius: 9px;
+  background: ${props => props.$bg};
+  color: ${props => props.$color};
+  border: 1px solid ${props => props.$border};
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
 `;
 
-const RowContent = styled.div`
-  flex: 1;
-  min-width: 0;
-`;
-
-const RowTitleGroup = styled.div`
+const CardPillsGroup = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem;
+  gap: 0.4rem;
 `;
 
-const RowTitle = styled.h5`
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: ${THEME.text.primary};
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-`;
-
-const RowDesc = styled.p`
-  font-size: 0.72rem;
-  color: ${THEME.text.secondary};
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 0.05rem;
-`;
-
-const RowRight = styled.div`
-  display: flex;
+const PriorityTag = styled.span`
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  background: ${props => props.$bg};
+  color: ${props => props.$color};
+  border: 1px solid ${props => props.$border};
+  display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  flex-shrink: 0;
+  gap: 0.3rem;
+
+  .dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: ${props => props.$color};
+  }
 `;
 
-const RowFavBtn = styled.button`
+const StarBtn = styled.button`
   background: none;
   border: none;
   cursor: pointer;
-  padding: 0.2rem;
+  padding: 0.25rem;
   border-radius: 6px;
   display: flex;
   align-items: center;
-  color: ${THEME.text.muted};
-  transition: background 0.15s;
-  
+  color: #94a3b8;
+  transition: all 0.15s;
+
   &:hover {
     background: #f1f5f9;
   }
 `;
 
-const ColumnEmptyState = styled.div`
-  text-align: center;
-  padding: 1.5rem 0.75rem;
-  color: ${THEME.text.muted};
-  font-size: 0.75rem;
-  font-weight: 600;
-  border: 1px dashed ${THEME.border};
-  border-radius: 10px;
-  background: #fcfdfe;
+const CardContent = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 `;
 
-/* TABLE LIST VIEW STYLES */
+const CardTitle = styled.h5`
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+`;
 
-const TableContainer = styled.div`
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 14px;
-  box-shadow: ${THEME.shadow.md};
+const CardDescription = styled.p`
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  
-  @media (max-width: 768px) {
-    overflow-x: auto;
+`;
+
+const CardFooter = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 0.45rem;
+  border-top: 1px solid #f1f5f9;
+`;
+
+const StatsBadgeGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+`;
+
+const CategoryTag = styled.span`
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #475569;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+`;
+
+const MetricTag = styled.span`
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+
+  .pulse-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #2563eb;
   }
 `;
 
-const Table = styled.table`
+const CardLaunchButton = styled.div`
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #2563eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+`;
+
+const ColumnEmptyBox = styled.div`
+  text-align: center;
+  padding: 2rem 1rem;
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+
+  .icon {
+    font-size: 1.4rem;
+  }
+`;
+
+/* TABLE LIST FORMAT */
+const TableCard = styled.div`
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+`;
+
+const TableWrapper = styled.div`
+  overflow-x: auto;
+`;
+
+const StyledTable = styled.table`
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  
-  @media (max-width: 768px) {
-    min-width: 650px;
-  }
+  min-width: 720px;
 `;
 
-const TableHead = styled.thead`
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-  border-bottom: 2px solid #1e293b;
+const StyledThead = styled.thead`
+  background: linear-gradient(135deg, #091326 0%, #172554 60%, #1e40af 100%);
 `;
 
 const Th = styled.th`
-  padding: 0.65rem 0.9rem;
+  padding: 0.75rem 1rem;
   font-size: 0.72rem;
   font-weight: 800;
   text-transform: uppercase;
   color: #ffffff;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 `;
 
-const TableBody = styled.tbody``;
+const StyledTbody = styled.tbody``;
 
-const Tr = styled.tr`
-  border-bottom: 1px solid #e2e8f0;
-  transition: all 0.15s ease;
+const StyledTr = styled.tr`
+  border-bottom: 1px solid #f1f5f9;
   cursor: pointer;
-  
+  transition: all 0.15s ease;
+
   &:hover {
-    background: #eff6ff;
+    background: #f8fafc;
   }
-  
+
   &:last-child {
     border-bottom: none;
   }
 `;
 
-const Td = styled.td`
-  padding: 0.55rem 0.9rem;
+const StyledTd = styled.td`
+  padding: 0.75rem 1rem;
   vertical-align: middle;
 `;
 
-const ListModuleCell = styled.div`
+const TableModuleCell = styled.div`
   display: flex;
   align-items: center;
   gap: 0.85rem;
 `;
 
-const ListIconWrapper = styled.div`
+const TableIconBox = styled.div`
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: ${props => props.$bgColor};
+  background: ${props => props.$bg};
   color: ${props => props.$color};
+  border: 1px solid ${props => props.$border};
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 `;
 
-const ListModuleTitle = styled.div`
-  font-weight: 700;
+const TableModuleTitle = styled.div`
+  font-weight: 800;
   font-size: 0.85rem;
-  color: ${THEME.text.primary};
+  color: #0f172a;
 `;
 
-const ListModuleDesc = styled.div`
-  font-size: 0.8rem;
-  color: ${THEME.text.secondary};
+const TableModuleStats = styled.div`
+  font-size: 0.7rem;
+  color: #64748b;
+  margin-top: 0.1rem;
+`;
+
+const TableDescText = styled.div`
+  font-size: 0.78rem;
+  color: #475569;
   line-height: 1.4;
 `;
 
 const CategoryBadge = styled.span`
-  font-size: 0.65rem;
-  font-weight: 700;
+  font-size: 0.66rem;
+  font-weight: 800;
   padding: 0.2rem 0.6rem;
   border-radius: 20px;
   background: #f1f5f9;
-  border: 1px solid ${THEME.border};
-  color: ${THEME.text.secondary};
+  border: 1px solid #e2e8f0;
+  color: #334155;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.04em;
 `;
 
-const FavoriteBtn = styled(motion.button)`
+const PriorityBadge = styled.span`
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 0.2rem 0.65rem;
+  border-radius: 20px;
+  background: ${props => props.$bgColor};
+  border: 1px solid ${props => props.$borderColor};
+  color: ${props => props.$color};
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+
+  .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: ${props => props.$color};
+  }
+`;
+
+const ActionBtnGroup = styled.div`
+  display: flex;
+  gap: 0.45rem;
+  justify-content: flex-end;
+  align-items: center;
+`;
+
+const StarTableBtn = styled.button`
   background: none;
   border: none;
   cursor: pointer;
   padding: 0.35rem;
-  border-radius: 8px;
+  border-radius: 6px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  
+  transition: background 0.15s;
+
   &:hover {
     background: #f1f5f9;
   }
 `;
 
-const LaunchBtn = styled.div`
+const LaunchCircleBtn = styled.div`
   width: 28px;
   height: 28px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: ${THEME.accent.indigo};
-  transition: background 0.15s;
-  
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  cursor: pointer;
+  transition: all 0.18s;
+
   &:hover {
-    background: #f1f5f9;
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #2563eb;
+    transform: translateX(2px);
   }
 `;
 
-const PriorityBadge = styled.span`
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 0.2rem 0.65rem;
-  border-radius: 20px;
-  background: ${props => props.$bgColor};
-  border: 1px solid ${props => props.$borderColor || 'transparent'};
-  color: ${props => props.$color};
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-`;
-
-const BadgeDot = styled.span`
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: ${props => props.$color};
-`;
-
-const EmptyState = styled.div`
+const EmptyFilterState = styled.div`
   text-align: center;
-  padding: 4rem 2rem;
+  padding: 3.5rem 1.5rem;
   background: #ffffff;
-  border-radius: 24px;
-  border: 1px solid ${THEME.border};
-  max-width: 460px;
-  margin: 2rem auto;
-  box-shadow: ${THEME.shadow.md};
+  border-radius: 20px;
+  border: 1px solid #e2e8f0;
+  max-width: 440px;
+  margin: 1.5rem auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+
+  .icon {
+    font-size: 2.2rem;
+    margin-bottom: 0.75rem;
+  }
+
+  h4 {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 0.35rem;
+  }
+
+  p {
+    font-size: 0.8rem;
+    color: #64748b;
+    margin-bottom: 1.25rem;
+    line-height: 1.45;
+  }
+
+  button {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    padding: 0.55rem 1.15rem;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    transition: all 0.18s ease;
+
+    &:hover {
+      background: #1d4ed8;
+      transform: translateY(-1px);
+    }
+  }
 `;
 
-const EmptyIcon = styled.div`
-  font-size: 2.5rem;
-  margin-bottom: 1rem;
-  opacity: 0.6;
-`;
-
-const EmptyTitle = styled.h4`
-  font-size: 1.05rem;
-  font-weight: 700;
-  margin-bottom: 0.3rem;
-  color: ${THEME.text.primary};
-`;
-
-const EmptyDesc = styled.p`
-  color: ${THEME.text.secondary};
-  font-size: 0.8rem;
-`;
-
-/* CANCEL MODAL STYLES */
-
-const ModalOverlay = styled(motion.div)`
+/* CANCEL MODAL */
+const ModalBackdrop = styled(motion.div)`
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
-  padding: 1rem;
+  padding: 1.25rem;
 `;
 
-const ModalContent = styled(motion.div)`
+const ModalCard = styled(motion.div)`
   background: #ffffff;
   border-radius: 24px;
-  max-width: 440px;
+  max-width: 480px;
   width: 100%;
   overflow: hidden;
-  box-shadow: ${THEME.shadow.lg};
-  border: 1px solid ${THEME.border};
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+  border: 1px solid #e2e8f0;
 `;
 
 const ModalHeader = styled.div`
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid ${THEME.border};
+  align-items: flex-start;
+  padding: 1.4rem 1.6rem;
+  border-bottom: 1px solid #f1f5f9;
 `;
 
 const ModalTitle = styled.h3`
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-weight: 800;
-  color: ${THEME.text.primary};
+  color: #0f172a;
 `;
 
-const CloseBtn = styled.button`
-  background: none;
+const ModalSub = styled.p`
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-top: 0.15rem;
+`;
+
+const ModalCloseBtn = styled.button`
+  background: #f1f5f9;
   border: none;
   cursor: pointer;
-  color: ${THEME.text.secondary};
-  padding: 0.35rem;
+  color: #64748b;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  
+  transition: all 0.15s;
+
   &:hover {
-    background: #f1f5f9;
-    color: ${THEME.text.primary};
+    background: #e2e8f0;
+    color: #0f172a;
   }
 `;
 
 const ModalBody = styled.div`
-  padding: 1.5rem;
+  padding: 1.5rem 1.6rem 1.75rem;
 `;
 
-const ModalDesc = styled.p`
-  color: ${THEME.text.secondary};
-  margin-bottom: 1.5rem;
-  font-size: 0.85rem;
-  line-height: 1.5;
-`;
-
-const OptionGrid = styled.div`
+const ModalOptionList = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.85rem;
 `;
 
-const OptionItem = styled.div`
+const ModalOptionItem = styled.div`
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1rem;
-  border: 1px solid ${THEME.border};
+  padding: 1.1rem;
+  border: 1px solid #e2e8f0;
   background: #ffffff;
   border-radius: 16px;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: ${THEME.shadow.sm};
-  
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+
   &:hover {
-    border-color: ${THEME.accent.indigo};
+    border-color: #3b82f6;
     background: #f8fafc;
     transform: translateY(-2px);
+    box-shadow: 0 8px 20px -3px rgba(37, 99, 235, 0.12);
+
+    .opt-arrow {
+      transform: translateX(3px);
+      color: #2563eb;
+    }
   }
 `;
 
-const OptionIcon = styled.div`
+const OptionIconBox = styled.div`
   width: 44px;
   height: 44px;
-  background: ${props => props.$bgColor};
-  border: 1px solid ${props => props.$borderColor || 'transparent'};
+  background: ${props => props.$bg};
+  border: 1px solid ${props => props.$border};
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -1652,20 +2120,28 @@ const OptionIcon = styled.div`
   flex-shrink: 0;
 `;
 
-const OptionInfo = styled.div`
+const OptionTextWrap = styled.div`
   flex: 1;
 `;
 
-const OptionName = styled.div`
-  font-weight: 700;
+const OptionHeading = styled.div`
+  font-weight: 800;
   font-size: 0.95rem;
+  color: #0f172a;
   margin-bottom: 0.15rem;
-  color: ${THEME.text.primary};
 `;
 
-const OptionDesc = styled.div`
-  font-size: 0.75rem;
-  color: ${THEME.text.secondary};
+const OptionSubHeading = styled.div`
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.4;
+`;
+
+const OptionArrowWrap = styled.div`
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  transition: all 0.18s;
 `;
 
 export default React.memo(SalesDashboard);

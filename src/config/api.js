@@ -39,3 +39,96 @@ export const APPSCRIPT_QR_SCAN_URL =
 export const APPS_SCRIPT_FALLBACK_URL =
   process.env.REACT_APP_APPSCRIPT_PARTA_URL ||
   'https://script.google.com/macros/s/AKfycbxTvtHG8PvIO7joStX6htOoyeQ8l0V1ItzZEEWhNFLxbXyU22KEUCD3rE8Q2TtW7verzQ/exec';
+
+/**
+ * Helper to fetch Google Sheets API data with automatic retry, exponential backoff, 
+ * and sessionStorage caching to survive 429 Rate Limit (Quota Exceeded) errors.
+ */
+export const fetchSheetsWithRetry = async (url, cacheKey = null, retries = 4, initialDelayMs = 1500) => {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url);
+      const json = await res.json();
+
+      const isQuotaError =
+        res.status === 429 ||
+        res.status === 503 ||
+        json?.error?.code === 429 ||
+        json?.error?.code === 503 ||
+        (json?.error?.message && String(json.error.message).toLowerCase().includes('quota'));
+
+      if (isQuotaError) {
+        if (attempt < retries) {
+          const backoff = initialDelayMs * Math.pow(2, attempt - 1) + Math.random() * 500;
+          console.warn(
+            `⚠️ Google Sheets Rate Limit (429/503) on attempt ${attempt}/${retries}. Waiting ${Math.round(
+              backoff
+            )}ms before retry...`
+          );
+          await new Promise((resolve) => setTimeout(resolve, backoff));
+          continue;
+        }
+      }
+
+      if (json && Array.isArray(json.values)) {
+        if (cacheKey) {
+          try {
+            sessionStorage.setItem(cacheKey, JSON.stringify({ values: json.values, timestamp: Date.now() }));
+          } catch (_) {}
+        }
+        return json;
+      }
+
+      if (json?.error) {
+        if (attempt < retries && isQuotaError) {
+          const backoff = initialDelayMs * Math.pow(2, attempt - 1) + Math.random() * 500;
+          await new Promise((resolve) => setTimeout(resolve, backoff));
+          continue;
+        }
+        // If retries exhausted and quota error, try cache before throwing
+        if (cacheKey) {
+          try {
+            const cached = sessionStorage.getItem(cacheKey);
+            if (cached) {
+              const parsed = JSON.parse(cached);
+              if (parsed && Array.isArray(parsed.values)) {
+                console.warn(`⚠️ Google Sheets API 429 Quota Error. Falling back to cached data for key "${cacheKey}".`);
+                return { values: parsed.values, isFromCache: true };
+              }
+            }
+          } catch (_) {}
+        }
+        throw new Error(json.error.message || `Google Sheets API Error (${json.error.code || res.status})`);
+      }
+
+      return json;
+    } catch (err) {
+      const isQuotaOrNetwork =
+        err.message.includes('429') ||
+        err.message.includes('Quota') ||
+        err.message.includes('Failed to fetch');
+
+      if (attempt < retries && isQuotaOrNetwork) {
+        const backoff = initialDelayMs * Math.pow(2, attempt - 1) + Math.random() * 500;
+        await new Promise((resolve) => setTimeout(resolve, backoff));
+        continue;
+      }
+
+      // Check sessionStorage fallback on error
+      if (cacheKey) {
+        try {
+          const cached = sessionStorage.getItem(cacheKey);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed && Array.isArray(parsed.values)) {
+              console.warn(`⚠️ Fetch error (${err.message}). Falling back to cached data for "${cacheKey}".`);
+              return { values: parsed.values, isFromCache: true };
+            }
+          }
+        } catch (_) {}
+      }
+      throw err;
+    }
+  }
+};
+
