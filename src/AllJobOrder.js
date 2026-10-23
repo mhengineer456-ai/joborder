@@ -10,9 +10,7 @@ const QR_SCAN_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzFNn-bwuxv
 const TRACKING_SHEET_ID = "1jTju43L6-M1_f-zl67IMsI-sj7RMiLXOXN6z0vzSyck"; // Your tracking sheet ID
 const TRACKING_TAB_NAME = "PDF_Log"; // Tab name for tracking
 
-/** ====== fetching limits ====== */
-const INITIAL_LIMIT = 2000;   // first load
-const LOAD_MORE_CHUNK = 1000; // "Load more" chunk size
+
 
 /** ====== sheet columns ====== */
 /** ====== sheet columns ====== */
@@ -443,8 +441,6 @@ const JobOrders = () => {
   const [error, setError] = useState("");
   const [pdfLandscapeBusy, setPdfLandscapeBusy] = useState(null);
 
-  // fetch window control
-  const [rowLimit, setRowLimit] = useState(INITIAL_LIMIT);
   const [lastRow, setLastRow] = useState(null);
 
   // UI state
@@ -497,29 +493,13 @@ const JobOrders = () => {
   const [expanded, setExpanded] = useState(() => new Set());
 
   /** ====== fetch only REAL rows ====== */
-  async function getLastPopulatedRow(signal) {
-    const probe = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(
-      TAB_NAME
-    )}!A:A?majorDimension=ROWS&key=${API_KEY}`;
-    const r = await fetch(probe, { signal });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const j = await r.json();
-    return j.values?.length || 1;
-  }
-
   const fetchData = async ({ isRefresh = false, signal } = {}) => {
     try {
       if (isRefresh) setRefreshing(true); else setLoading(true);
       setError("");
 
-      const last = await getLastPopulatedRow(signal);
-      setLastRow(last);
-      const upto = Math.min(last, rowLimit);
-
-      // IMPORTANT: Make sure the range includes enough columns
-      // AG = column 33 (for 33 columns including Full Baju)
-      // Using AU (column 47) gives plenty of room for future columns
-      const range = `${encodeURIComponent(TAB_NAME)}!A1:AW${upto}`;
+      // Fetch all rows from A1 through AW (no row limit)
+      const range = `${encodeURIComponent(TAB_NAME)}!A1:AW`;
       const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${range}?key=${API_KEY}`;
       const res = await fetch(url, { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -527,6 +507,8 @@ const JobOrders = () => {
       const data = await res.json();
       const values = data.values || [];
       if (values.length === 0) throw new Error("No data found.");
+
+      setLastRow(values.length);
 
       const headerRow = values[0].map((h) => (h || "").trim());
       console.log("Sheet headers found:", headerRow); // Debug: see what columns exist
@@ -583,11 +565,7 @@ const JobOrders = () => {
     }
   };
 
-  useEffect(() => {
-    const c = new AbortController();
-    fetchData({ isRefresh: false, signal: c.signal });
-    return () => c.abort();
-  }, [rowLimit]);
+
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") setPreview({ open: false, src: "", alt: "" }); };
@@ -742,7 +720,7 @@ const JobOrders = () => {
     fetchData({ isRefresh: false, signal: c.signal });
     fetchGeneratedLots(); // Fetch generated lots on component mount
     return () => c.abort();
-  }, [rowLimit]);
+  }, []);
   /* --------- Unique options --------- */
   const uniqueOptions = (key) => {
     const s = new Set();
@@ -5112,17 +5090,7 @@ const JobOrders = () => {
           </div>
 
           <div className="jox-header__right">
-            {lastRow != null && rowLimit < lastRow && (
-              <button
-                className="jox-btn jox-btn--light"
-                onClick={() => setRowLimit((n) => Math.min(lastRow, n + LOAD_MORE_CHUNK))}
-                disabled={loading || refreshing}
-                title={`Load ${LOAD_MORE_CHUNK} more rows`}
-              >
-                <span className="jox-ico">➕</span>
-                Load {Math.min(LOAD_MORE_CHUNK, Math.max(0, (lastRow || 0) - rowLimit))} more
-              </button>
-            )}
+
 
             <select
               className="jox-select"
