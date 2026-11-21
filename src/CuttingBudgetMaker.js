@@ -101,12 +101,25 @@ export default function GoogleSheetTable() {
   const [retryCount, setRetryCount] = useState(0);
 
   // ---- Server calls (Backend API with Apps Script fallback) ----
-  async function saveMatrixExpanded({ meta, sizes, shades, cutting, cells }) {
+  async function saveMatrixExpanded({ meta, sizes, shades, cutting, cells, totalPcs, cuttingQty }) {
+    const total = totalPcs ?? cuttingQty ?? (meta && (meta.totalPcs || meta.cuttingQty)) ?? 0;
+    const enrichedMeta = { ...meta, totalPcs: total, cuttingQty: total, cutQty: total };
+    const payloadObj = {
+      meta: enrichedMeta,
+      sizes,
+      shades,
+      cutting,
+      cells,
+      totalPcs: total,
+      cuttingQty: total,
+      cutQty: total,
+    };
+
     try {
       const res = await fetch(`${BACKEND_API_URL}/cutting/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ meta, sizes, shades, cutting, cells }),
+        body: JSON.stringify(payloadObj),
       });
       if (res.ok) {
         const json = await res.json();
@@ -117,7 +130,7 @@ export default function GoogleSheetTable() {
     }
 
     // Fallback to Apps Script
-    const payload = JSON.stringify({ meta, sizes, shades, cutting, cells });
+    const payload = JSON.stringify(payloadObj);
     const res = await fetch(APPS_SCRIPT_URL, {
       method: "POST",
       headers: {
@@ -629,7 +642,18 @@ export default function GoogleSheetTable() {
       }
       setNotice(null);
       setSaving(true);
-      await saveMatrixExpanded({ meta, sizes, shades, cutting, cells });
+      const totalPieces = grandTotal();
+      const metaWithQty = { ...meta, totalPcs: totalPieces, cuttingQty: totalPieces, cutQty: totalPieces };
+      await saveMatrixExpanded({
+        meta: metaWithQty,
+        sizes,
+        shades,
+        cutting,
+        cells,
+        totalPcs: totalPieces,
+        cuttingQty: totalPieces,
+        cutQty: totalPieces,
+      });
       setNotice({ type: "success", text: "Saved! Refreshing…" });
       setTimeout(() => {
         window.location.reload();
@@ -662,7 +686,18 @@ export default function GoogleSheetTable() {
       );
       if (!ok) return;
       setExporting(true);
-      await saveMatrixExpanded({ meta, sizes, shades, cutting, cells });
+      const totalPieces = grandTotal();
+      const metaWithQty = { ...meta, totalPcs: totalPieces, cuttingQty: totalPieces, cutQty: totalPieces };
+      await saveMatrixExpanded({
+        meta: metaWithQty,
+        sizes,
+        shades,
+        cutting,
+        cells,
+        totalPcs: totalPieces,
+        cuttingQty: totalPieces,
+        cutQty: totalPieces,
+      });
       downloadExcelInner();
     } catch (err) {
       console.error(err);

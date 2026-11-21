@@ -408,6 +408,118 @@ const drawVectorQrCode = (doc, x, y, size) => {
   drawCell(11, 11, 1, 2);
 };
 
+/** Generate RFD shrinkage check instruction box as Base64 image using HTML Canvas */
+const getRfdInstructionBoxImage = async (width = 310, height = 80) => {
+  return new Promise(async (resolve) => {
+    try {
+      if (typeof document === "undefined") return resolve("");
+
+      if (document.fonts && typeof document.fonts.ready?.then === "function") {
+        try {
+          await document.fonts.ready;
+        } catch { }
+      }
+
+      const scale = 3;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve("");
+
+      ctx.scale(scale, scale);
+
+      // Background
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      // Outer border matching other stickers
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0.75, 0.75, width - 1.5, height - 1.5);
+
+      // Hindi instruction lines (with RFD and SHRINKAGE in English)
+      ctx.fillStyle = "#000000";
+      const fontFamily = '"Noto Sans Devanagari", "Nirmala UI", "Mangal", "Arial Unicode MS", "Segoe UI", sans-serif';
+
+      ctx.font = `bold 10px ${fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("कटिंग से पहले RFD की SHRINKAGE चेक करें।", width / 2, 13);
+      ctx.fillText("SHRINKAGE के अनुसार ही PATTERN लगाएं।", width / 2, 25);
+
+      // Separator line
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(10, 34);
+      ctx.lineTo(width - 10, 34);
+      ctx.stroke();
+
+      // Signature lines for individual cutting masters
+      ctx.font = `bold 8.5px ${fontFamily}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+
+      const masters = [
+        { name: "MONU MASTER JI:", y: 45 },
+        { name: "ASLAM MASTER JI:", y: 58 },
+        { name: "RAHUL MASTER JI:", y: 70 },
+      ];
+
+      const lineStartX = 98;
+      const lineEndX = width - 12;
+
+      masters.forEach((m) => {
+        ctx.fillText(m.name, 12, m.y);
+        ctx.beginPath();
+        ctx.moveTo(lineStartX, m.y + 1);
+        ctx.lineTo(lineEndX, m.y + 1);
+        ctx.stroke();
+      });
+
+      const dataUrl = canvas.toDataURL("image/png");
+      resolve(dataUrl);
+    } catch (e) {
+      console.warn("Failed to generate RFD box canvas image:", e);
+      resolve("");
+    }
+  });
+};
+
+/** Vector fallback if canvas image fails */
+const drawFallbackRfdBox = (doc, x, y, width, height) => {
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(1.5);
+  doc.rect(x, y, width, height);
+
+  doc.setFillColor(255, 255, 255);
+  doc.rect(x, y, width, height, "F");
+
+  doc.setFont("Helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(0, 0, 0);
+  doc.text("RFD KI SHRINKAGE CHECK KARNI HAI KAATNA S PEHLA,", x + width / 2, y + 13, { align: "center" });
+  doc.text("SHRINKAGE K HISAB SE HI PATTERN LGANA HAI.", x + width / 2, y + 25, { align: "center" });
+
+  doc.setLineWidth(0.8);
+  doc.line(x + 10, y + 34, x + width - 10, y + 34);
+
+  doc.setFont("Helvetica", "bold");
+  doc.setFontSize(7.5);
+  const lineStartX = x + 98;
+  const lineEndX = x + width - 12;
+
+  doc.text("MONU MASTER JI:", x + 12, y + 45);
+  doc.line(lineStartX, y + 46, lineEndX, y + 46);
+
+  doc.text("ASLAM MASTER JI:", x + 12, y + 58);
+  doc.line(lineStartX, y + 59, lineEndX, y + 59);
+
+  doc.text("RAHUL MASTER:", x + 12, y + 71);
+  doc.line(lineStartX, y + 72, lineEndX, y + 72);
+};
+
 function parseShades(value) {
   return String(value || "")
     .split(/[,\/&+]|(?:\s{2,})/)
@@ -966,6 +1078,11 @@ const JobOrders = () => {
           : (row?.["Job Order No"] ?? "").toString().trim() || "SampleQR";
         const qrBase64 = await withTimeout(getQrCodeBase64(qrData), 3000);
 
+        // Check if fabric includes RFD
+        const fabricValue = (row?.["Fabric"] ?? row?.Fabric ?? "").toString().trim();
+        const isRfdFabric = fabricValue.toLowerCase().includes("rfd");
+        const rfdBoxImg = isRfdFabric ? await withTimeout(getRfdInstructionBoxImage(310, 80), 3000) : null;
+
         // For first row, use existing page. For subsequent rows, create new page
         if (!isFirstPage) {
           try {
@@ -1261,6 +1378,24 @@ const JobOrders = () => {
           const boxX1 = LANDSCAPE_W - (boxWidth * 2 + boxSpacing) - M;
           const boxX2 = boxX1 + boxWidth + boxSpacing;
 
+          // Draw RFD Warning & Signature box if fabric contains RFD
+          if (isRfdFabric) {
+            const rfdX = M;
+            const rfdWidth = 310;
+            const rfdHeight = 80;
+
+            if (rfdBoxImg) {
+              try {
+                doc.addImage(rfdBoxImg, "PNG", rfdX, startY, rfdWidth, rfdHeight);
+              } catch (err) {
+                console.warn("Failed to add RFD warning image to PDF, using fallback", err);
+                drawFallbackRfdBox(doc, rfdX, startY, rfdWidth, rfdHeight);
+              }
+            } else {
+              drawFallbackRfdBox(doc, rfdX, startY, rfdWidth, rfdHeight);
+            }
+          }
+
           // Draw cutting completion scanning QR code next to stickers
           const qrSize = 50;
           const qrX = boxX1 - qrSize - 20;
@@ -1555,6 +1690,8 @@ const JobOrders = () => {
                 const cellValue = rowData[h.key] || "";
 
                 if (rowData.isTotalRow) {
+                  setFont("bold", 8);
+                } else if (h.key === "shade") {
                   setFont("bold", 8);
                 } else {
                   setFont("normal", 8);
@@ -2808,6 +2945,11 @@ const JobOrders = () => {
           : (row?.["Job Order No"] ?? "").toString().trim() || "SampleQR";
         const qrBase64 = await withTimeout(getQrCodeBase64(qrData), 3000);
 
+        // Check if fabric includes RFD
+        const fabricValue = (row?.["Fabric"] ?? row?.Fabric ?? "").toString().trim();
+        const isRfdFabric = fabricValue.toLowerCase().includes("rfd");
+        const rfdBoxImg = isRfdFabric ? await withTimeout(getRfdInstructionBoxImage(310, 80), 3000) : null;
+
         const LANDSCAPE_W = doc.internal.pageSize.getWidth();
         const LANDSCAPE_H = doc.internal.pageSize.getHeight();
 
@@ -3040,6 +3182,24 @@ const JobOrders = () => {
           const boxSpacing = 20;
           const boxX1 = LANDSCAPE_W - (boxWidth * 2 + boxSpacing) - M;
           const boxX2 = boxX1 + boxWidth + boxSpacing;
+
+          // Draw RFD Warning & Signature box if fabric contains RFD
+          if (isRfdFabric) {
+            const rfdX = M;
+            const rfdWidth = 310;
+            const rfdHeight = 80;
+
+            if (rfdBoxImg) {
+              try {
+                doc.addImage(rfdBoxImg, "PNG", rfdX, startY, rfdWidth, rfdHeight);
+              } catch (err) {
+                console.warn("Failed to add RFD warning image to PDF, using fallback", err);
+                drawFallbackRfdBox(doc, rfdX, startY, rfdWidth, rfdHeight);
+              }
+            } else {
+              drawFallbackRfdBox(doc, rfdX, startY, rfdWidth, rfdHeight);
+            }
+          }
 
           // Draw cutting completion scanning QR code next to stickers
           const qrSize = 75;
@@ -3333,6 +3493,8 @@ const JobOrders = () => {
 
                 if (row.isTotalRow) {
                   setFont("bold", 7); // Reduced from 8 to 7
+                } else if (h.key === "shade") {
+                  setFont("bold", 7.5);
                 } else {
                   setFont("normal", 7); // Reduced from 8 to 7
                 }
@@ -3412,14 +3574,8 @@ const JobOrders = () => {
       doc.addPage();
       await pause(0);
 
-      // Page 4: Second Page (Summary)
+      // Page 5: Second Page (Summary)
       await renderSecondPage();
-      doc.addPage();
-      await pause(0);
-
-      // Page 5: Third Page (Material Requisition Planning)
-      await renderThirdPage();
-      // REMOVED: doc.addPage(); - This was causing the blank page!
       await pause(0);
 
       // Page 6+: Landscape Table Pages
@@ -3439,13 +3595,12 @@ const JobOrders = () => {
         setFont("normal", F.meta);
         doc.text(`Page ${i} of ${totalPages} • ${joNum}`, w - M, h - FOOTER_H, { align: "right" });
 
-        if (i === totalPages) {
+        if (w > h) {
+          // Landscape Cutting Table Pages
           setFont("normal", F.meta);
           doc.text(`Signature __________`, M, h - FOOTER_H);
-        } else if (i === totalPages - 1) {
-          setFont("normal", F.meta);
-          doc.text(`Signature __________`, M, h - FOOTER_H);
-        } else if (i === totalPages - 2) {
+        } else if (i === 5) {
+          // Summary Page
           setFont("normal", F.meta);
           doc.text(`Checked by: Production Manager`, M, h - FOOTER_H);
         }
