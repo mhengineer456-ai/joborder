@@ -574,6 +574,11 @@ const EmbroideryChallan = () => {
   const [query, setQuery] = useState('');
   const [matFilter, setMatFilter] = useState('ALL');
   const [embFilter, setEmbFilter] = useState('ALL');
+  const [lotFilter, setLotFilter] = useState('ALL');
+  const [fabricFilter, setFabricFilter] = useState('ALL');
+  const [brandFilter, setBrandFilter] = useState('ALL');
+  const [garmentFilter, setGarmentFilter] = useState('ALL');
+  const [styleFilter, setStyleFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(40);
   const [audioEnabled, setAudioEnabled] = useState(true);
@@ -714,13 +719,33 @@ const EmbroideryChallan = () => {
   };
 
 
+  const getCancelledShadesSet = (lot) => {
+    const rawItems = cuttingItemsByLot[lot] || [];
+    if (!rawItems.length) return new Set();
+    const totals = {};
+    for (const it of rawItems) {
+      const k = normalizeShade(it.shade);
+      if (!k) continue;
+      totals[k] = (totals[k] || 0) + (Number(it.qty) || 0);
+    }
+    const cancelled = new Set();
+    for (const [k, tot] of Object.entries(totals)) {
+      if (tot <= 0) cancelled.add(k);
+    }
+    return cancelled;
+  };
+
   // For display: which shades (from the job row list) are not yet generated at all
   const getMissingShadesFromRowAgainstGenerated = (rowOrLot) => {
     const lot = typeof rowOrLot === 'string' ? normalizeLot(rowOrLot) : normalizeLot(getLotFromRow(rowOrLot));
     const expected = Array.isArray(rowOrLot) ? rowOrLot : getShadeListFromRow(rowOrLot);
+    const cancelled = getCancelledShadesSet(lot);
     const genMap = generatedByLotShade[lot] || {};
     const missing = [];
-    for (const sh of expected) if (!genMap[sh] || Number(genMap[sh]) <= 0) missing.push(sh);
+    for (const sh of expected) {
+      if (cancelled.has(sh)) continue;
+      if (!genMap[sh] || Number(genMap[sh]) <= 0) missing.push(sh);
+    }
     return missing;
   };
 
@@ -768,8 +793,11 @@ const EmbroideryChallan = () => {
       if (k && q > 0) cuttingMap[k] = (cuttingMap[k] || 0) + q;
     }
 
-    // Row shades: only presence required (>0)
-    const rowShades = typeof rowOrLot === 'object' ? getShadeListFromRow(rowOrLot) : [];
+    // Row shades: only presence required (>0), excluding cancelled 0-qty shades
+    const cancelled = getCancelledShadesSet(lot);
+    const rowShades = typeof rowOrLot === 'object'
+      ? getShadeListFromRow(rowOrLot).filter((sh) => !cancelled.has(sh))
+      : [];
     const expSet = new Set([...Object.keys(cuttingMap), ...rowShades]);
 
     return { set: expSet, fromCutting: cuttingMap };
@@ -785,13 +813,14 @@ const EmbroideryChallan = () => {
   };
 
   const getLotPendingShadesDisplay = (row) => {
+    if (isLotMarkedComplete(row)) return null;
     // First try Cutting-vs-Generated remainder
     const rem = getRemainingItemsForLot(row);
     if (rem.length) {
       const shades = [...new Set(rem.map((it) => it.shade))];
       return shades.length ? shades.join(', ') : null;
     }
-    // Fallback: if Cutting didn’t help, show shades from the row that are not yet generated at all
+    // Fallback: if Cutting didn’t help, show shades from the row that are not yet generated at all (excluding 0-qty cancelled shades)
     const missing = getMissingShadesFromRowAgainstGenerated(row);
     return missing.length ? missing.join(', ') : null;
   };
@@ -869,7 +898,7 @@ const EmbroideryChallan = () => {
               }
             }
           }
-        } catch {}
+        } catch { }
       }
 
       // Fallback: Parse Challan Items JSON only if history did not yield per-shade items
@@ -993,7 +1022,6 @@ const EmbroideryChallan = () => {
 
       setVisibleCols(safeVisible);
       setMatchedRows(filtered);
-      setDisplayRows(filtered);
     } catch (e) {
       setError(e.message || 'Failed to fetch');
     } finally {
@@ -1019,7 +1047,7 @@ const EmbroideryChallan = () => {
     initNotifications();
   }, []);
 
-  // ===== stats memoization for dashboard metrics =====
+  // ===== stats memoization for dashboard metrics (updates dynamically with active filters) =====
   const stats = useMemo(() => {
     let totalPendingQty = 0;
     let pendingEmbCount = 0;
@@ -1027,7 +1055,7 @@ const EmbroideryChallan = () => {
     let pendingMatCount = 0;
     let receivedMatCount = 0;
 
-    matchedRows.forEach((row) => {
+    displayRows.forEach((row) => {
       totalPendingQty += getLotPendingQtyNumber(row) || 0;
 
       const emb = getembroiderystatus(row);
@@ -1052,69 +1080,212 @@ const EmbroideryChallan = () => {
       pendingMatCount,
       receivedMatCount,
     };
-  }, [matchedRows]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayRows, cuttingItemsByLot, generatedByLotTotal, generatedByLotShade, completeLotByLot]);
 
-  const applyFilters = useMemo(
-    () =>
-      debounce((q, matF, embF, rows, cols) => {
-        let next = rows;
+  const getRowFieldVal = (row, candidates) => {
+    const key = findColumnKey(row, candidates);
+    return key ? String(row[key] ?? '').trim() : '';
+  };
 
-        // Text search filter
-        if (q.trim()) {
-          const needle = q.toLowerCase();
-          next = next.filter((row) =>
-            cols.some((c) => String(row[c] ?? '').toLowerCase().includes(needle))
-          );
-        }
+  // Base active (non-completed) rows
+  const activeBaseRows = useMemo(() => {
+    return matchedRows.filter((row) => {
+      const materialStatus = getMaterialStatus(row);
+      const embroideryStatus = getembroiderystatus(row);
+      const pendingShades = getLotPendingShadesDisplay(row);
+      const pendingQty = getLotPendingQtyNumber(row);
+      const shadesStr = String(pendingShades || '').trim();
+      const hasPendingShade = shadesStr !== '' && shadesStr !== '—' && shadesStr !== '-';
 
-        // Dropdown Material filter
-        if (matF !== 'ALL') {
-          next = next.filter((row) => {
-            const m = getMaterialStatus(row);
-            if (matF === 'RECEIVED') return m === 'Material Received';
-            if (matF === 'PENDING') return m === 'Pending';
-            return true;
-          });
-        }
+      return !(
+        embroideryStatus === 'Complete Emb' &&
+        materialStatus === 'Material Received' &&
+        !hasPendingShade &&
+        pendingQty <= 0
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchedRows, cuttingItemsByLot, generatedByLotTotal, generatedByLotShade, completeLotByLot]);
 
-        // Dropdown Embroidery filter
-        if (embF !== 'ALL') {
-          next = next.filter((row) => {
-            const e = getembroiderystatus(row);
-            if (embF === 'COMPLETED') return e === 'Complete Emb';
-            if (embF === 'PENDING') return e === 'Pending';
-            return true;
-          });
-        }
+  // Dynamic cascading filter options: each dropdown reflects the space of the other active filters
+  const filterOptions = useMemo(() => {
+    const matchesOtherFilters = (row, excludeKey) => {
+      if (query.trim()) {
+        const needle = query.toLowerCase();
+        const cols = visibleCols.length ? visibleCols : columns;
+        if (!cols.some((c) => String(row[c] ?? '').toLowerCase().includes(needle))) return false;
+      }
+      if (excludeKey !== 'lot' && lotFilter !== 'ALL' && getLotFromRow(row) !== lotFilter) return false;
+      if (excludeKey !== 'fabric' && fabricFilter !== 'ALL' && getRowFieldVal(row, ['Fabric', 'FABRIC']) !== fabricFilter) return false;
+      if (excludeKey !== 'brand' && brandFilter !== 'ALL' && getRowFieldVal(row, ['Brand', 'BRAND']) !== brandFilter) return false;
+      if (excludeKey !== 'garment' && garmentFilter !== 'ALL' && getRowFieldVal(row, ['Garment Type', 'Garment']) !== garmentFilter) return false;
+      if (excludeKey !== 'style' && styleFilter !== 'ALL' && getRowFieldVal(row, ['Style', 'STYLE']) !== styleFilter) return false;
+      if (excludeKey !== 'mat' && matFilter !== 'ALL') {
+        const m = getMaterialStatus(row);
+        if (matFilter === 'RECEIVED' && m !== 'Material Received') return false;
+        if (matFilter === 'PENDING' && m !== 'Pending') return false;
+      }
+      if (excludeKey !== 'emb' && embFilter !== 'ALL') {
+        const e = getembroiderystatus(row);
+        if (embFilter === 'COMPLETED' && e !== 'Complete Emb') return false;
+        if (embFilter === 'PENDING' && e !== 'Pending') return false;
+      }
+      return true;
+    };
 
-        // AUTO-FILTER: Hide rows where:
-        // 1. Embroidery is complete
-        // 2. Material is received  
-        // 3. No pending challan shades
-        next = next.filter((row) => {
-          const materialStatus = getMaterialStatus(row);
-          const embroideryStatus = getembroiderystatus(row);
-          const pendingShades = getLotPendingShadesDisplay(row);
-          const pendingQty = getLotPendingQtyNumber(row);
+    const collectUnique = (excludeKey, extractor, currentVal) => {
+      const s = new Set();
+      activeBaseRows.forEach((row) => {
+        if (!matchesOtherFilters(row, excludeKey)) return;
+        const v = extractor(row);
+        if (v && v !== '-' && v !== '—') s.add(v);
+      });
+      if (currentVal && currentVal !== 'ALL') s.add(currentVal);
+      return Array.from(s).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    };
 
-          // Keep row if ANY of these conditions are true:
-          return !(
-            embroideryStatus === 'Complete Emb' &&
-            materialStatus === 'Material Received' &&
-            (!pendingShades || pendingShades.trim() === '') &&
-            pendingQty === 0
-          );
-        });
+    return {
+      lots: collectUnique('lot', (r) => getLotFromRow(r), lotFilter),
+      fabrics: collectUnique('fabric', (r) => getRowFieldVal(r, ['Fabric', 'FABRIC']), fabricFilter),
+      brands: collectUnique('brand', (r) => getRowFieldVal(r, ['Brand', 'BRAND']), brandFilter),
+      garments: collectUnique('garment', (r) => getRowFieldVal(r, ['Garment Type', 'Garment']), garmentFilter),
+      styles: collectUnique('style', (r) => getRowFieldVal(r, ['Style', 'STYLE']), styleFilter),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeBaseRows,
+    query,
+    lotFilter,
+    fabricFilter,
+    brandFilter,
+    garmentFilter,
+    styleFilter,
+    matFilter,
+    embFilter,
+    columns,
+    visibleCols,
+  ]);
 
-        setPage(1);
-        setDisplayRows(next);
-      }, 180),
-    []
-  );
+  const hasActiveFilters =
+    query.trim() !== '' ||
+    matFilter !== 'ALL' ||
+    embFilter !== 'ALL' ||
+    lotFilter !== 'ALL' ||
+    fabricFilter !== 'ALL' ||
+    brandFilter !== 'ALL' ||
+    garmentFilter !== 'ALL' ||
+    styleFilter !== 'ALL';
+
+  const resetAllFilters = () => {
+    setQuery('');
+    setMatFilter('ALL');
+    setEmbFilter('ALL');
+    setLotFilter('ALL');
+    setFabricFilter('ALL');
+    setBrandFilter('ALL');
+    setGarmentFilter('ALL');
+    setStyleFilter('ALL');
+  };
 
   useEffect(() => {
-    applyFilters(query, matFilter, embFilter, matchedRows, visibleCols.length ? visibleCols : columns);
-  }, [query, matFilter, embFilter, matchedRows, columns, visibleCols, applyFilters]);
+    const timer = setTimeout(() => {
+      const cols = visibleCols.length ? visibleCols : columns;
+      let next = matchedRows;
+
+      // Text search filter
+      if (query.trim()) {
+        const needle = query.toLowerCase();
+        next = next.filter((row) =>
+          cols.some((c) => String(row[c] ?? '').toLowerCase().includes(needle))
+        );
+      }
+
+      // Lot Number filter
+      if (lotFilter !== 'ALL') {
+        next = next.filter((row) => getLotFromRow(row) === lotFilter);
+      }
+
+      // Fabric filter
+      if (fabricFilter !== 'ALL') {
+        next = next.filter((row) => getRowFieldVal(row, ['Fabric', 'FABRIC']) === fabricFilter);
+      }
+
+      // Brand filter
+      if (brandFilter !== 'ALL') {
+        next = next.filter((row) => getRowFieldVal(row, ['Brand', 'BRAND']) === brandFilter);
+      }
+
+      // Garment Type filter
+      if (garmentFilter !== 'ALL') {
+        next = next.filter((row) => getRowFieldVal(row, ['Garment Type', 'Garment']) === garmentFilter);
+      }
+
+      // Style filter
+      if (styleFilter !== 'ALL') {
+        next = next.filter((row) => getRowFieldVal(row, ['Style', 'STYLE']) === styleFilter);
+      }
+
+      // Dropdown Material filter
+      if (matFilter !== 'ALL') {
+        next = next.filter((row) => {
+          const m = getMaterialStatus(row);
+          if (matFilter === 'RECEIVED') return m === 'Material Received';
+          if (matFilter === 'PENDING') return m === 'Pending';
+          return true;
+        });
+      }
+
+      // Dropdown Embroidery filter
+      if (embFilter !== 'ALL') {
+        next = next.filter((row) => {
+          const e = getembroiderystatus(row);
+          if (embFilter === 'COMPLETED') return e === 'Complete Emb';
+          if (embFilter === 'PENDING') return e === 'Pending';
+          return true;
+        });
+      }
+
+      // AUTO-FILTER: Hide lots where Material is Received, Embroidery is Complete, and no pending colour/qty
+      next = next.filter((row) => {
+        const materialStatus = getMaterialStatus(row);
+        const embroideryStatus = getembroiderystatus(row);
+        const pendingShades = getLotPendingShadesDisplay(row);
+        const pendingQty = getLotPendingQtyNumber(row);
+        const shadesStr = String(pendingShades || '').trim();
+        const hasPendingShade = shadesStr !== '' && shadesStr !== '—' && shadesStr !== '-';
+
+        return !(
+          embroideryStatus === 'Complete Emb' &&
+          materialStatus === 'Material Received' &&
+          !hasPendingShade &&
+          pendingQty <= 0
+        );
+      });
+
+      setPage(1);
+      setDisplayRows(next);
+    }, 150);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    query,
+    matFilter,
+    embFilter,
+    lotFilter,
+    fabricFilter,
+    brandFilter,
+    garmentFilter,
+    styleFilter,
+    matchedRows,
+    columns,
+    visibleCols,
+    cuttingItemsByLot,
+    generatedByLotTotal,
+    generatedByLotShade,
+    completeLotByLot,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(displayRows.length / pageSize));
   const paginated = useMemo(() => {
@@ -1280,24 +1451,25 @@ const EmbroideryChallan = () => {
 
     if (remaining.length > 0) {
       // Show only pending shades with their remaining quantities and table numbers
-      setItems(remaining.map((it) => ({ shade: it.shade, qty: String(it.qty), tableNo: it.tableNo || '' })));
+      setItems(remaining.map((it) => ({ shade: it.shade, qty: String(it.qty), tableNo: it.tableNo || '', selected: true })));
     } else {
       // If no remaining items but lot is not marked complete, show empty row
       // If lot is marked complete, show empty but disabled
       if (isLotMarkedComplete(lot)) {
-        setItems([{ shade: '', qty: '', tableNo: '' }]);
+        setItems([{ shade: '', qty: '', tableNo: '', selected: true }]);
       } else {
-        // Fallback: try to get any shades from the row that haven't been generated
-        const expectedShades = getShadeListFromRow(row);
+        // Fallback: try to get any shades from the row that haven't been generated (excluding 0-qty cancelled shades)
+        const cancelled = getCancelledShadesSet(lot);
+        const expectedShades = getShadeListFromRow(row).filter((sh) => !cancelled.has(sh));
         const generatedMap = generatedByLotShade[lot] || {};
         const missingShades = expectedShades.filter(shade =>
           !generatedMap[shade] || Number(generatedMap[shade]) <= 0
         );
 
         if (missingShades.length > 0) {
-          setItems(missingShades.map((shade, idx) => ({ shade, qty: '', tableNo: String(idx + 1) })));
+          setItems(missingShades.map((shade, idx) => ({ shade, qty: '', tableNo: String(idx + 1), selected: true })));
         } else {
-          setItems([{ shade: '', qty: '', tableNo: '' }]);
+          setItems([{ shade: '', qty: '', tableNo: '', selected: true }]);
         }
       }
     }
@@ -1314,10 +1486,14 @@ const EmbroideryChallan = () => {
     setCompleteLot(false);
   };
 
-  const addItemRow = () => setItems((prev) => [...prev, { shade: '', qty: '' }]);
+  const addItemRow = () => setItems((prev) => [...prev, { shade: '', qty: '', selected: true }]);
   const removeItemRow = (idx) => setItems((prev) => prev.filter((_, i) => i !== idx));
   const updateItem = (idx, field, value) =>
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: value } : it)));
+  const selectOnlyItem = (idx) =>
+    setItems((prev) => prev.map((it, i) => ({ ...it, selected: i === idx })));
+  const toggleAllItems = (checked) =>
+    setItems((prev) => prev.map((it) => ({ ...it, selected: checked })));
 
   const buildA3PortraitChallanPDF = async (row, challanNo, challanDate, pdfDisplayItems, completeLotFlag, displayChallanNo, isDuplicate = false) => {
     const first = (keys, fb = '-') => {
@@ -1857,7 +2033,25 @@ const EmbroideryChallan = () => {
           console.warn('Apps Script write failed:', result);
           alert(result?.error || 'Could not update Google Sheet.');
         } else {
-          fetchBoth();
+          const normLotKey = normalizeLot(lot);
+          if (normLotKey) {
+            setGeneratedByLotTotal((prev) => ({
+              ...prev,
+              [normLotKey]: (Number(prev[normLotKey]) || 0) + challanTotal,
+            }));
+            setGeneratedByLotShade((prev) => {
+              const lotMap = { ...(prev[normLotKey] || {}) };
+              for (const it of newItems) {
+                const shKey = String(it.shade || '').trim().replace(/\s+/g, ' ').toUpperCase();
+                if (shKey) lotMap[shKey] = (Number(lotMap[shKey]) || 0) + (Number(it.qty) || 0);
+              }
+              return { ...prev, [normLotKey]: lotMap };
+            });
+            if (completeLotFlag) {
+              setCompleteLotByLot((prev) => ({ ...prev, [normLotKey]: true }));
+            }
+          }
+          setTimeout(() => { fetchBoth(); }, 1500);
         }
       } catch (err) {
         console.error(err);
@@ -2010,35 +2204,94 @@ const EmbroideryChallan = () => {
 
   return (
     <div className="mh-ec">
+      {/* Flowing Wavy Ambient Backdrop */}
+      <div className="ec-wave-backdrop" aria-hidden="true">
+        <div className="ec-wave-track ec-wave-slow">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(124, 58, 237, 0.07)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(124, 58, 237, 0.07)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+        <div className="ec-wave-track ec-wave-reverse">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(59, 130, 246, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(59, 130, 246, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+      </div>
+
       <div className="shell">
-        {/* Header / Hero */}
+        {/* Header / Wavy Hero */}
         <div className="hero">
-          <span className="kicker">Embroidery Suite</span>
+          <div className="ec-header-waves" aria-hidden="true">
+            <div className="ec-wave-track ec-wave-fast">
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(168, 85, 247, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+              </svg>
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(168, 85, 247, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+              </svg>
+            </div>
+            <div className="ec-wave-track ec-wave-reverse">
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(56, 189, 248, 0.14)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+              </svg>
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(56, 189, 248, 0.14)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+              </svg>
+            </div>
+          </div>
+
+          <span className="kicker">✨ Embroidery Suite</span>
           <div className="hero-title">
             <button className="back" onClick={() => window.history.back()} title="Back">← Back</button>
             <h1>Challan Embroidery Matchboard</h1>
           </div>
 
           <div className="stats-container">
-            <div className="stat-card">
-              <div className="stat-lbl">Matched Lots</div>
-              <div className="stat-val">{matchedRows.length.toLocaleString()}</div>
+            <div className="stat-card stat-violet">
+              <div className="stat-aura" />
+              <div className="stat-top">
+                <div className="stat-lbl">Active Lots</div>
+                <div className="stat-icon-badge badge-violet">📦</div>
+              </div>
+              <div className="stat-val">{displayRows.length.toLocaleString()}</div>
+              <div className="stat-sub">
+                {hasActiveFilters ? `Filtered from ${activeBaseRows.length.toLocaleString()} active` : `${matchedRows.length.toLocaleString()} total matched`}
+              </div>
             </div>
-            <div className="stat-card">
-              <div className="stat-lbl">Pending Qty</div>
-              <div className="stat-val">{stats.totalPendingQty.toLocaleString('en-IN')} <span className="stat-sub">Pcs</span></div>
+            <div className="stat-card stat-amber">
+              <div className="stat-aura" />
+              <div className="stat-top">
+                <div className="stat-lbl">Pending Qty</div>
+                <div className="stat-icon-badge badge-amber">⏳</div>
+              </div>
+              <div className="stat-val">{stats.totalPendingQty.toLocaleString('en-IN')} <span className="stat-unit">Pcs</span></div>
+              <div className="stat-sub">{hasActiveFilters ? 'In filtered lots' : 'Total awaiting challan'}</div>
             </div>
-            <div className="stat-card">
-              <div className="stat-lbl">Embroidery Status</div>
+            <div className="stat-card stat-indigo">
+              <div className="stat-aura" />
+              <div className="stat-top">
+                <div className="stat-lbl">Embroidery Status</div>
+                <div className="stat-icon-badge badge-indigo">🧵</div>
+              </div>
               <div className="stat-val">
-                <span style={{ color: 'var(--warn)' }}>{stats.pendingEmbCount}</span> <span style={{ color: 'var(--muted)', fontSize: 13 }}>/</span> <span style={{ color: 'var(--ok)' }}>{stats.completedEmbCount}</span>
+                <span style={{ color: 'var(--warn)' }}>{stats.pendingEmbCount}</span> <span style={{ color: 'var(--muted)', fontSize: 15 }}>/</span> <span style={{ color: 'var(--ok)' }}>{stats.completedEmbCount}</span>
               </div>
               <div className="stat-sub">Pending / Completed</div>
             </div>
-            <div className="stat-card">
-              <div className="stat-lbl">Material Transit</div>
+            <div className="stat-card stat-cyan">
+              <div className="stat-aura" />
+              <div className="stat-top">
+                <div className="stat-lbl">Material Transit</div>
+                <div className="stat-icon-badge badge-cyan">🚚</div>
+              </div>
               <div className="stat-val">
-                <span style={{ color: 'var(--warn)' }}>{stats.pendingMatCount}</span> <span style={{ color: 'var(--muted)', fontSize: 13 }}>/</span> <span style={{ color: 'var(--ok)' }}>{stats.receivedMatCount}</span>
+                <span style={{ color: 'var(--warn)' }}>{stats.pendingMatCount}</span> <span style={{ color: 'var(--muted)', fontSize: 15 }}>/</span> <span style={{ color: 'var(--ok)' }}>{stats.receivedMatCount}</span>
               </div>
               <div className="stat-sub">Pending / Received</div>
             </div>
@@ -2051,241 +2304,308 @@ const EmbroideryChallan = () => {
 
         {/* Card */}
         <section className={`card ${showBorders ? 'table-bordered' : ''}`} aria-label="Results">
-          <div className="toolbar rel">
-            <label className="search-wrap" style={{ flex: '1 1 380px' }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M21 21l-4.2-4.2" stroke="#64748b" strokeWidth="1.8" strokeLinecap="round" />
-                <circle cx="11" cy="11" r="7" stroke="#64748b" strokeWidth="1.8" />
-              </svg>
-              <input
-                className="search"
-                placeholder="Search everything…"
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Global search"
-              />
-            </label>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <select
-                className="select"
-                value={matFilter}
-                onChange={(e) => setMatFilter(e.target.value)}
-                title="Filter by Material Status"
-              >
-                <option value="ALL">Material: All</option>
-                <option value="RECEIVED">Material: Received</option>
-                <option value="PENDING">Material: Pending</option>
-              </select>
-
-              <select
-                className="select"
-                value={embFilter}
-                onChange={(e) => setEmbFilter(e.target.value)}
-                title="Filter by Embroidery Status"
-              >
-                <option value="ALL">Embroidery: All</option>
-                <option value="COMPLETED">Embroidery: Completed</option>
-                <option value="PENDING">Embroidery: Pending</option>
-              </select>
-            </div>
-
-            <div style={{ position: 'relative' }}>
-              {/* <button className="btn btn-ghost" onClick={() => setColMgrOpen((v) => !v)} title="Manage columns">
-                ☰ Columns
-              </button> */}
-              {/* {colMgrOpen && (
-                <div className="cmgr-panel" role="dialog" aria-modal="true" aria-label="Column Manager">
-                  <div className="row" style={{ display:'flex', gap: 8, alignItems: 'stretch' }}>
-                    <input
-                      className="input cmgr-search"
-                      placeholder="Search columns…"
-                      value={colMgrSearch}
-                      onChange={(e) => setColMgrSearch(e.target.value)}
-                    />
-                    <button className="btn" onClick={setDefaultCols} title="Show only necessary columns">
-                      Default
-                    </button>
-                  </div>
-                  <div className="cmgr-grid" role="listbox" aria-label="Columns">
-                    {filteredColList.map((c) => (
-                      <label key={c} className="cmgr-item" role="option" aria-selected={visibleCols.includes(c)}>
-                        <input
-                          type="checkbox"
-                          className="chk"
-                          checked={visibleCols.includes(c)}
-                          onChange={() => toggleCol(c)}
-                          style={{ accentColor: '#5b9cff' }}
-                        />
-                        <span>{c}</span>
-                      </label>
-                    ))}
-                    {!filteredColList.length && (
-                      <div style={{ padding: '8px', color: 'var(--muted)' }}>No columns match.</div>
-                    )}
-                  </div>
-                  <div className="cmgr-actions">
-                    <button className="btn" onClick={setAllCols}>Select all</button>
-                    <button className="btn" onClick={clearAllCols}>Clear all</button>
-                    <div className="fill" />
-                    <button className="btn btn-primary" onClick={() => setColMgrOpen(false)}>Done</button>
-                  </div>
-                </div>
-              )} */}
-            </div>
-
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={showBorders}
-                onChange={(e) => setShowBorders(e.target.checked)}
-              />
-              <span className="slider"></span>
-              <span>Borders</span>
-            </label>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <select
-                className="select"
-                value={pageSize}
-                onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
-                aria-label="Rows per page"
-                title="Rows per page"
-              >
-                {[10, 20, 50, 100].map((n) => (
-                  <option key={n} value={n}>{n} / page</option>
-                ))}
-              </select>
-
-              <button className="btn btn-ghost" onClick={exportCSV} disabled={!displayRows.length} title="Export CSV">
-                ⭳ Export
-              </button>
-              <button className="btn btn-primary" onClick={fetchBoth} title="Refresh">
-                ⟳ Refresh
-              </button>
-
-              <label className="switch">
+          <div className="ec-filter-studio">
+            {/* Row 1: Search + Live Space Pill + Quick Actions */}
+            <div className="ec-command-row">
+              <label className="search-wrap" style={{ flex: '1 1 320px', maxWidth: 'none' }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M21 21l-4.2-4.2" stroke="#64748b" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="11" cy="11" r="7" stroke="#64748b" strokeWidth="1.8" />
+                </svg>
                 <input
-                  type="checkbox"
-                  checked={autoRefresh}
-                  onChange={(e) => setAutoRefresh(e.target.checked)}
+                  className="search"
+                  placeholder="Search lot, fabric, brand, style…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Global search"
                 />
-                <span className="slider"></span>
-                <span>Auto Refresh</span>
               </label>
-            </div>
-            <div style={{ position: 'relative' }}>
 
-              <button
-                className="btn"
-                onClick={() => setShowNotifications(!showNotifications)}
-                title="Notifications"
-                style={{ position: 'relative' }}
-              >
-                🔔
-                {unreadCount > 0 && (
-                  <span style={{
-                    position: 'absolute',
-                    top: '-5px',
-                    right: '-5px',
-                    backgroundColor: 'var(--danger)',
-                    color: 'white',
-                    borderRadius: '50%',
-                    width: '18px',
-                    height: '18px',
-                    fontSize: '10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 'bold'
-                  }}>
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
+              <div className="ec-space-pill">
+                <span className="dot" />
+                <span>Showing <strong>{displayRows.length}</strong> of {activeBaseRows.length} lots</span>
+              </div>
 
-              {showNotifications && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 'calc(100% + 8px)',
-                    right: 0,
-                    width: '360px',
-                    maxWidth: '90vw',
-                    background: 'var(--panel, #ffffff)',
-                    border: '1px solid var(--border, #e2e8f0)',
-                    borderRadius: '12px',
-                    boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.3), 0 8px 16px -4px rgba(0, 0, 0, 0.15)',
-                    zIndex: 9999,
-                    padding: '12px 14px',
-                    color: 'var(--ink, #0f172a)'
-                  }}
+              <div className="ec-command-actions">
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={showBorders}
+                    onChange={(e) => setShowBorders(e.target.checked)}
+                  />
+                  <span className="slider"></span>
+                  <span>Borders</span>
+                </label>
+
+                <select
+                  className="select"
+                  value={pageSize}
+                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}
+                  aria-label="Rows per page"
+                  title="Rows per page"
                 >
-                  <div style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '10px',
-                    paddingBottom: '8px',
-                    borderBottom: '1px solid var(--border, #e2e8f0)'
-                  }}>
-                    <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--ink, #0f172a)' }}>Notifications</h4>
-                    <div style={{ display: 'flex', gap: '6px' }}>
-                      {unreadCount > 0 && (
-                        <button
-                          className="btn btn-ghost"
-                          onClick={markAllAsRead}
-                          style={{ padding: '3px 8px', fontSize: '11px', height: 'auto' }}
-                        >
-                          Mark all read
-                        </button>
-                      )}
-                      <button
-                        className="btn btn-ghost"
-                        onClick={clearNotifications}
-                        style={{ padding: '3px 8px', fontSize: '11px', height: 'auto' }}
-                      >
-                        Clear all
-                      </button>
-                    </div>
-                  </div>
+                  {[10, 20, 50, 100].map((n) => (
+                    <option key={n} value={n}>{n} / page</option>
+                  ))}
+                </select>
 
-                  <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
-                    {notifications.length === 0 ? (
-                      <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--ink-dim, #64748b)', fontSize: '13px' }}>
-                        No notifications
-                      </div>
-                    ) : (
-                      notifications.map(notification => (
-                        <div
-                          key={notification.id}
-                          onClick={() => handleNotificationClick(notification)}
-                          style={{
-                            padding: '10px 12px',
-                            marginBottom: '6px',
-                            borderRadius: '8px',
-                            cursor: 'pointer',
-                            border: '1px solid ' + (notification.read ? 'transparent' : 'rgba(59, 130, 246, 0.3)'),
-                            backgroundColor: notification.read ? 'rgba(0, 0, 0, 0.02)' : 'rgba(59, 130, 246, 0.08)',
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          <div style={{
-                            fontWeight: notification.read ? '500' : '700',
-                            fontSize: '13px',
-                            color: 'var(--ink, #0f172a)',
-                            lineHeight: '1.4'
-                          }}>
-                            {notification.message}
-                          </div>
-                          <div style={{ fontSize: '11px', color: 'var(--ink-dim, #64748b)', marginTop: '4px' }}>
-                            {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                          </div>
-                        </div>
-                      ))
+                <button className="btn btn-ghost" onClick={exportCSV} disabled={!displayRows.length} title="Export CSV">
+                  ⭳ Export
+                </button>
+                <button className="btn btn-primary" onClick={fetchBoth} disabled={loading} title="Refresh">
+                  <span className={loading ? 'ec-refresh-spin' : ''}>⟳</span> {loading ? 'Loading...' : 'Refresh'}
+                </button>
+
+                <label className="switch">
+                  <input
+                    type="checkbox"
+                    checked={autoRefresh}
+                    onChange={(e) => setAutoRefresh(e.target.checked)}
+                  />
+                  <span className="slider"></span>
+                  <span>Auto Refresh</span>
+                </label>
+
+                <div style={{ position: 'relative' }}>
+                  <button
+                    className="btn"
+                    onClick={() => setShowNotifications(!showNotifications)}
+                    title="Notifications"
+                    style={{
+                      position: 'relative',
+                      background: unreadCount > 0 ? '#fffbeb' : '#f1f5f9',
+                      border: `1px solid ${unreadCount > 0 ? '#fde68a' : '#cbd5e1'}`,
+                      color: '#0f172a',
+                    }}
+                  >
+                    🔔
+                    {unreadCount > 0 && (
+                      <span
+                        style={{
+                          position: 'absolute',
+                          top: -6,
+                          right: -6,
+                          background: '#ef4444',
+                          color: 'white',
+                          borderRadius: '50%',
+                          width: 20,
+                          height: 20,
+                          fontSize: 11,
+                          fontWeight: 800,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {unreadCount}
+                      </span>
                     )}
-                  </div>
+                  </button>
+
+                  {showNotifications && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 'calc(100% + 8px)',
+                        right: 0,
+                        width: '360px',
+                        maxWidth: '90vw',
+                        background: 'var(--panel, #ffffff)',
+                        border: '1px solid var(--border, #e2e8f0)',
+                        borderRadius: '14px',
+                        boxShadow: '0 20px 40px -10px rgba(0, 0, 0, 0.3), 0 8px 16px -4px rgba(0, 0, 0, 0.15)',
+                        zIndex: 9999,
+                        padding: '12px 14px',
+                        color: 'var(--ink, #0f172a)'
+                      }}
+                    >
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: '10px',
+                        paddingBottom: '8px',
+                        borderBottom: '1px solid var(--border, #e2e8f0)'
+                      }}>
+                        <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--ink, #0f172a)' }}>Notifications</h4>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          {unreadCount > 0 && (
+                            <button
+                              className="btn btn-ghost"
+                              onClick={markAllAsRead}
+                              style={{ padding: '3px 8px', fontSize: '11px', height: 'auto' }}
+                            >
+                              Mark all read
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-ghost"
+                            onClick={clearNotifications}
+                            style={{ padding: '3px 8px', fontSize: '11px', height: 'auto' }}
+                          >
+                            Clear all
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                        {notifications.length === 0 ? (
+                          <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--ink-dim, #64748b)', fontSize: '13px' }}>
+                            No notifications
+                          </div>
+                        ) : (
+                          notifications.map(notification => (
+                            <div
+                              key={notification.id}
+                              onClick={() => handleNotificationClick(notification)}
+                              style={{
+                                padding: '10px 12px',
+                                marginBottom: '6px',
+                                borderRadius: '8px',
+                                cursor: 'pointer',
+                                border: '1px solid ' + (notification.read ? 'transparent' : 'rgba(59, 130, 246, 0.3)'),
+                                backgroundColor: notification.read ? 'rgba(0, 0, 0, 0.02)' : 'rgba(59, 130, 246, 0.08)',
+                                transition: 'all 0.15s ease'
+                              }}
+                            >
+                              <div style={{
+                                fontWeight: notification.read ? '500' : '700',
+                                fontSize: '13px',
+                                color: 'var(--ink, #0f172a)',
+                                lineHeight: '1.4'
+                              }}>
+                                {notification.message}
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--ink-dim, #64748b)', marginTop: '4px' }}>
+                                {new Date(notification.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
+            </div>
+
+            {/* Row 2: Dynamic Multi-Filter Grid */}
+            <div className="ec-filter-grid">
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Lot Number</span>
+                <select
+                  className={`select ${lotFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={lotFilter}
+                  onChange={(e) => setLotFilter(e.target.value)}
+                  title="Filter by Lot Number"
+                >
+                  <option value="ALL">All Lots ({filterOptions.lots.length})</option>
+                  {filterOptions.lots.map((lot) => (
+                    <option key={lot} value={lot}>{lot}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Fabric</span>
+                <select
+                  className={`select ${fabricFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={fabricFilter}
+                  onChange={(e) => setFabricFilter(e.target.value)}
+                  title="Filter by Fabric"
+                >
+                  <option value="ALL">All Fabrics ({filterOptions.fabrics.length})</option>
+                  {filterOptions.fabrics.map((fab) => (
+                    <option key={fab} value={fab}>{fab}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Brand</span>
+                <select
+                  className={`select ${brandFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={brandFilter}
+                  onChange={(e) => setBrandFilter(e.target.value)}
+                  title="Filter by Brand"
+                >
+                  <option value="ALL">All Brands ({filterOptions.brands.length})</option>
+                  {filterOptions.brands.map((br) => (
+                    <option key={br} value={br}>{br}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Garment Type</span>
+                <select
+                  className={`select ${garmentFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={garmentFilter}
+                  onChange={(e) => setGarmentFilter(e.target.value)}
+                  title="Filter by Garment Type"
+                >
+                  <option value="ALL">All Garments ({filterOptions.garments.length})</option>
+                  {filterOptions.garments.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Style</span>
+                <select
+                  className={`select ${styleFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={styleFilter}
+                  onChange={(e) => setStyleFilter(e.target.value)}
+                  title="Filter by Style"
+                >
+                  <option value="ALL">All Styles ({filterOptions.styles.length})</option>
+                  {filterOptions.styles.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Material</span>
+                <select
+                  className={`select ${matFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={matFilter}
+                  onChange={(e) => setMatFilter(e.target.value)}
+                  title="Filter by Material Status"
+                >
+                  <option value="ALL">All Status</option>
+                  <option value="RECEIVED">Received</option>
+                  <option value="PENDING">Pending</option>
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Embroidery</span>
+                <select
+                  className={`select ${embFilter !== 'ALL' ? 'filter-active' : ''}`}
+                  value={embFilter}
+                  onChange={(e) => setEmbFilter(e.target.value)}
+                  title="Filter by Embroidery Status"
+                >
+                  <option value="ALL">All Status</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="PENDING">Pending</option>
+                </select>
+              </div>
+
+              <div className="ec-filter-slot ec-filter-reset-slot">
+                <span className="ec-filter-lbl">&nbsp;</span>
+                <button
+                  type="button"
+                  className={`btn ec-reset-btn ${hasActiveFilters ? 'active' : ''}`}
+                  onClick={resetAllFilters}
+                  disabled={!hasActiveFilters}
+                  title="Clear all filters"
+                >
+                  ✕ Clear All
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2293,9 +2613,16 @@ const EmbroideryChallan = () => {
 
           {/* Table */}
           {loading ? (
-            <div className="sk">
-              <div className="sk-line" style={{ height: 44 }} />
-              {Array.from({ length: 8 }).map((_, i) => <div key={i} className="sk-line" />)}
+            <div>
+              <div className="ec-loading-panel" role="status" aria-live="polite">
+                <div className="ec-loading-spinner" />
+                <div className="ec-loading-title">Loading Embroidery Challan Data…</div>
+                <div className="ec-loading-sub">Syncing Cutting Matrix, Job Orders &amp; Challan History</div>
+              </div>
+              <div className="sk">
+                <div className="sk-line" style={{ height: 44 }} />
+                {Array.from({ length: 6 }).map((_, i) => <div key={i} className="sk-line" />)}
+              </div>
             </div>
           ) : !displayRows.length ? (
             <div className="empty">
@@ -2799,15 +3126,36 @@ const EmbroideryChallan = () => {
                 >
                   <thead>
                     <tr>
-                      <th style={{ width: 52, textAlign: 'center', position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>#</th>
+                      <th style={{ width: 46, textAlign: 'center', position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>
+                        <input
+                          type="checkbox"
+                          className="chk"
+                          checked={items.length > 0 && items.every((it) => it.selected !== false)}
+                          onChange={(e) => toggleAllItems(e.target.checked)}
+                          title="Select / Deselect all shades"
+                        />
+                      </th>
+                      <th style={{ width: 44, textAlign: 'center', position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>#</th>
                       <th style={{ position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>Shade</th>
-                      <th style={{ width: 140, position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>Quantity</th>
-                      <th style={{ width: 60, position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}></th>
+                      <th style={{ width: 130, position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>Quantity</th>
+                      <th style={{ width: 110, textAlign: 'center', position: 'sticky', top: 0, background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#ffffff' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((it, idx) => (
-                      <tr key={idx}>
+                    {items.map((it, idx) => {
+                      const isSel = it.selected !== false;
+                      return (
+                      <tr key={idx} style={{ opacity: isSel ? 1 : 0.52 }}>
+                        <td style={{ textAlign: 'center' }}>
+                          <input
+                            type="checkbox"
+                            className="chk"
+                            checked={isSel}
+                            onChange={(e) => updateItem(idx, 'selected', e.target.checked)}
+                            disabled={completeLot}
+                            title="Include this shade in challan"
+                          />
+                        </td>
                         <td style={{ textAlign: 'center' }}>{idx + 1}</td>
                         <td>
                           <input
@@ -2832,26 +3180,48 @@ const EmbroideryChallan = () => {
                           />
                         </td>
                         <td style={{ textAlign: 'center' }}>
-                          <button
-                            className="btn btn-ghost btn-row"
-                            onClick={() => removeItemRow(idx)}
-                            title="Remove"
-                            aria-label={`Remove row ${idx + 1}`}
-                            disabled={items.length === 1 || completeLot}
-                          >
-                            🗑
-                          </button>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            {items.length > 1 && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost"
+                                onClick={() => selectOnlyItem(idx)}
+                                disabled={completeLot}
+                                title="Create challan for ONLY this shade"
+                                style={{ padding: '4px 8px', fontSize: 11, fontWeight: 700, color: '#6d28d9', borderColor: '#ddd6fe', background: '#f5f3ff' }}
+                              >
+                                Only
+                              </button>
+                            )}
+                            <button
+                              className="btn btn-ghost btn-row"
+                              onClick={() => removeItemRow(idx)}
+                              title="Remove"
+                              aria-label={`Remove row ${idx + 1}`}
+                              disabled={items.length === 1 || completeLot}
+                            >
+                              🗑
+                            </button>
+                          </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
-              <div className="row" style={{ display: 'flex', alignItems: 'center', marginTop: 10 }}>
+              <div className="row" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                 <button className="btn btn-ghost" onClick={addItemRow} disabled={completeLot}>＋ Add row</button>
+                {items.length > 1 && (
+                  <button className="btn btn-ghost" onClick={() => toggleAllItems(false)} disabled={completeLot}>
+                    Deselect All
+                  </button>
+                )}
                 <div className="fill" />
-                <span className="small">Tip: This pre-fills only the pending (remaining) shades and quantities.</span>
+                <span className="small">
+                  Selected: <b>{items.filter(it => it.selected !== false && (it.shade || it.qty)).length}</b> shade(s) • <b>{items.filter(it => it.selected !== false).reduce((s, it) => s + (Number(it.qty) || 0), 0).toLocaleString('en-IN')}</b> Pcs
+                </span>
               </div>
             </div>
 
@@ -2867,8 +3237,13 @@ const EmbroideryChallan = () => {
                     return;
                   }
                   const cleanItems = items
+                    .filter((it) => it.selected !== false)
                     .map((it) => ({ shade: String(it.shade || '').trim(), qty: String(it.qty || '').trim(), tableNo: String(it.tableNo || '').trim() }))
-                    .filter((it) => it.shade || it.qty);
+                    .filter((it) => it.shade && Number(it.qty) > 0);
+                  if (!cleanItems.length) {
+                    alert('Please select at least one shade with quantity > 0.');
+                    return;
+                  }
                   handleCreateChallan(modalRow, { completeLot: false, items: cleanItems });
                   closeChallanModal();
                 }}

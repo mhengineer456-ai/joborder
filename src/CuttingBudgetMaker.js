@@ -988,19 +988,72 @@ export default function GoogleSheetTable() {
         }
 
         .app {
-          min-height: 100vh;
+          min-height: calc(100vh - 64px);
           color: var(--text);
-          padding:  5px;
-          background: 
-            radial-gradient(circle at 15% 15%, rgba(219, 234, 254, 0.8) 0%, transparent 40%),
-            radial-gradient(circle at 85% 85%, rgba(224, 242, 254, 0.7) 0%, transparent 45%),
-            radial-gradient(circle at 50% 50%, rgba(239, 246, 255, 0.6) 0%, transparent 60%),
-            #f8fafc;
+          padding: 20px 24px 44px;
+          background:
+            radial-gradient(circle at 12% 15%, rgba(6, 182, 212, 0.08) 0%, transparent 40%),
+            radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.08) 0%, transparent 40%),
+            #f1f5f9;
           position: relative;
+          overflow-x: hidden;
         }
 
+        @keyframes cbWaveDrift {
+          0% { transform: translateX(0) translateY(0); }
+          50% { transform: translateX(-25%) translateY(4px); }
+          100% { transform: translateX(-50%) translateY(0); }
+        }
+
+        @keyframes cbWaveDriftReverse {
+          0% { transform: translateX(-50%) translateY(2px); }
+          50% { transform: translateX(-25%) translateY(-4px); }
+          100% { transform: translateX(0) translateY(2px); }
+        }
+
+        .cb-wave-backdrop {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 200px;
+          pointer-events: none;
+          z-index: 0;
+          overflow: hidden;
+        }
+
+        .cb-header-waves {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 84px;
+          pointer-events: none;
+          overflow: hidden;
+          z-index: 0;
+        }
+
+        .cb-wave-track {
+          position: absolute;
+          left: 0;
+          bottom: 0;
+          width: 200%;
+          height: 100%;
+          display: flex;
+        }
+
+        .cb-wave-track svg {
+          width: 50%;
+          height: 100%;
+          flex-shrink: 0;
+        }
+
+        .cb-wave-slow { animation: cbWaveDrift 20s linear infinite; }
+        .cb-wave-fast { animation: cbWaveDrift 13s linear infinite; }
+        .cb-wave-reverse { animation: cbWaveDriftReverse 24s linear infinite; }
+
         .container {
-          max-width: 1440px;
+          max-width: 100%;
           margin: 0 auto;
           display: flex;
           flex-direction: column;
@@ -1009,27 +1062,21 @@ export default function GoogleSheetTable() {
           z-index: 1;
         }
 
-        /* Modern Glass Header */
+        /* Wavy Slate-Cyan Command Header */
         .modern-header {
-          background: rgba(255, 255, 255, 0.92);
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border: 1px solid rgba(191, 219, 254, 0.8);
-          border-radius: 20px;
-          padding: 22px 30px;
-          box-shadow: var(--shadow-lg);
+          background: linear-gradient(135deg, #0f172a 0%, #0c4a6e 52%, #1e1b4b 100%);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 22px;
+          padding: 24px 28px;
+          box-shadow: 0 20px 40px -16px rgba(15, 23, 42, 0.45);
           position: relative;
           overflow: hidden;
+          color: #ffffff;
         }
 
-        .modern-header::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          height: 4px;
-          background: linear-gradient(90deg, #1e3a8a, #2563eb, #3b82f6, #60a5fa);
+        .modern-header > *:not(.cb-header-waves) {
+          position: relative;
+          z-index: 2;
         }
 
         .header-content {
@@ -1040,24 +1087,42 @@ export default function GoogleSheetTable() {
           flex-wrap: wrap;
         }
 
+        .title-badge-group {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+
         .title {
           font-size: 26px;
           font-weight: 800;
-          letter-spacing: -0.03em;
-          color: #0f172a;
+          letter-spacing: -0.025em;
+          color: #ffffff;
           display: flex;
           gap: 10px;
           align-items: center;
         }
 
         .title-gradient {
-          background: linear-gradient(135deg, #0f172a 0%, #1e40af 60%, #2563eb 100%);
+          background: linear-gradient(135deg, #ffffff 0%, #bae6fd 100%);
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
         }
 
+        .engine-badge {
+          background: rgba(56, 189, 248, 0.18);
+          border: 1px solid rgba(56, 189, 248, 0.35);
+          color: #bae6fd;
+          font-size: 11px;
+          font-weight: 800;
+          padding: 4px 11px;
+          border-radius: 99px;
+          letter-spacing: 0.04em;
+        }
+
         .subtitle {
-          color: #475569;
+          color: #cbd5e1;
           font-size: 13px;
           font-weight: 600;
           margin-top: 4px;
@@ -1156,16 +1221,16 @@ export default function GoogleSheetTable() {
         }
 
         .btn-primary {
-          background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+          background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
           color: #ffffff;
           border-color: transparent;
-          box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+          box-shadow: 0 6px 18px rgba(2, 132, 199, 0.35);
         }
 
         .btn-primary:hover {
-          background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+          background: linear-gradient(135deg, #0369a1 0%, #1d4ed8 100%);
           color: #ffffff;
-          box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4), var(--ring);
+          box-shadow: 0 8px 22px rgba(2, 132, 199, 0.45);
         }
 
         .btn:disabled {
@@ -1189,13 +1254,14 @@ export default function GoogleSheetTable() {
 
         /* Main Workspace Container */
         .main-content {
-          background: rgba(255, 255, 255, 0.92);
+          background: rgba(255, 255, 255, 0.95);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
-          border: 1px solid rgba(219, 234, 254, 0.9);
-          border-radius: 20px;
-          padding: 28px;
-          box-shadow: var(--shadow-lg);
+          border: 1px solid rgba(203, 213, 225, 0.85);
+          border-top: 4px solid #06b6d4;
+          border-radius: 22px;
+          padding: 26px;
+          box-shadow: 0 16px 36px -14px rgba(15, 23, 42, 0.1);
           display: flex;
           flex-direction: column;
           gap: 24px;
@@ -1923,9 +1989,46 @@ export default function GoogleSheetTable() {
         </div>
       )}
 
-      <div className="container" style={{ maxWidth: "100%", padding: "0 8px" }} role="region" aria-label="Cutting Matrix Dashboard">
+      <div className="cb-wave-backdrop" aria-hidden="true">
+        <div className="cb-wave-track cb-wave-slow">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(6, 182, 212, 0.08)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(6, 182, 212, 0.08)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+        <div className="cb-wave-track cb-wave-reverse">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(99, 102, 241, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(99, 102, 241, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+      </div>
+
+      <div className="container" style={{ maxWidth: "100%", padding: "0" }} role="region" aria-label="Cutting Matrix Dashboard">
         {/* Header */}
         <div className="modern-header">
+          <div className="cb-header-waves" aria-hidden="true">
+            <div className="cb-wave-track cb-wave-fast">
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(56, 189, 248, 0.2)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+              </svg>
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(56, 189, 248, 0.2)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+              </svg>
+            </div>
+            <div className="cb-wave-track cb-wave-reverse">
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(99, 102, 241, 0.16)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+              </svg>
+              <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+                <path fill="rgba(99, 102, 241, 0.16)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+              </svg>
+            </div>
+          </div>
           <div className="header-content">
             <div>
               <div className="title-badge-group">

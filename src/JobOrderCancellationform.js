@@ -78,50 +78,66 @@ const styles = {
     fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif"
   },
   header: {
+    position: "relative",
+    overflow: "hidden",
+    background: "linear-gradient(135deg, #0f172a 0%, #312e81 55%, #881337 100%)",
+    borderRadius: "22px",
+    padding: "24px 28px",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: "32px"
+    gap: "16px",
+    flexWrap: "wrap",
+    marginBottom: "24px",
+    boxShadow: "0 20px 40px -16px rgba(15, 23, 42, 0.45)",
+    border: "1px solid rgba(255, 255, 255, 0.12)",
   },
   headerLeft: {
+    position: "relative",
+    zIndex: 2,
     display: "flex",
     alignItems: "center",
     gap: "16px"
   },
   backButton: {
-    width: "40px",
-    height: "40px",
-    borderRadius: "10px",
-    border: `1px solid ${THEME.colors.gray}`,
-    background: THEME.colors.white,
-    color: THEME.colors.text.secondary,
+    width: "42px",
+    height: "42px",
+    borderRadius: "12px",
+    border: "1px solid rgba(255, 255, 255, 0.24)",
+    background: "rgba(255, 255, 255, 0.14)",
+    color: "#ffffff",
     cursor: "pointer",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontSize: "18px",
+    backdropFilter: "blur(8px)",
     transition: THEME.transitions.default
   },
   title: {
-    fontSize: "24px",
-    fontWeight: "600",
-    color: THEME.colors.text.primary,
-    letterSpacing: "-0.3px",
+    fontFamily: "'Space Grotesk', 'Plus Jakarta Sans', sans-serif",
+    fontSize: "26px",
+    fontWeight: "700",
+    color: "#ffffff",
+    letterSpacing: "-0.02em",
     margin: 0
   },
   downloadButton: {
-    height: "40px",
+    position: "relative",
+    zIndex: 2,
+    height: "42px",
     padding: "0 20px",
-    borderRadius: "10px",
-    border: `1px solid ${THEME.colors.gray}`,
-    background: THEME.colors.white,
-    color: THEME.colors.text.secondary,
-    fontSize: "14px",
-    fontWeight: "500",
+    borderRadius: "12px",
+    border: "1px solid rgba(255, 255, 255, 0.24)",
+    background: "rgba(255, 255, 255, 0.14)",
+    color: "#ffffff",
+    fontSize: "13.5px",
+    fontWeight: "700",
     cursor: "pointer",
     display: "inline-flex",
     alignItems: "center",
     gap: "8px",
+    backdropFilter: "blur(8px)",
     transition: THEME.transitions.default
   },
   toast: {
@@ -143,12 +159,16 @@ const styles = {
     cursor: "pointer"
   },
   searchCard: {
-    background: THEME.colors.white,
-    border: `1px solid ${THEME.colors.gray}`,
-    borderRadius: "16px",
-    padding: "20px",
+    position: "relative",
+    zIndex: 2,
+    background: "rgba(255, 255, 255, 0.96)",
+    backdropFilter: "blur(12px)",
+    border: "1px solid rgba(203, 213, 225, 0.85)",
+    borderTop: "4px solid #e11d48",
+    borderRadius: "20px",
+    padding: "22px 24px",
     marginBottom: "24px",
-    boxShadow: THEME.shadows.md
+    boxShadow: "0 16px 36px -14px rgba(15, 23, 42, 0.1)"
   },
   searchRow: {
     display: "grid",
@@ -193,17 +213,18 @@ const styles = {
   },
   searchButton: {
     height: "44px",
-    padding: "0 24px",
+    padding: "0 26px",
     borderRadius: "12px",
     border: "none",
-    background: THEME.colors.primary,
+    background: "linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)",
     color: THEME.colors.white,
     fontSize: "14px",
-    fontWeight: "500",
+    fontWeight: "700",
     cursor: "pointer",
     display: "inline-flex",
     alignItems: "center",
     gap: "8px",
+    boxShadow: "0 8px 18px -4px rgba(37, 99, 235, 0.4)",
     transition: THEME.transitions.default
   },
   errorBanner: {
@@ -789,26 +810,134 @@ const JobOrderCancellationForm = ({ onBack }) => {
     <div className="joc-root">
       {/* Global Styles */}
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+
         .joc-root * {
           box-sizing: border-box;
           margin: 0;
           padding: 0;
         }
         .joc-root {
-          all: initial;
+          position: relative;
           display: block;
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+          width: 100%;
+          min-height: calc(100vh - 64px);
+          padding: 24px 32px 52px;
+          background:
+            radial-gradient(circle at 12% 15%, rgba(225, 29, 72, 0.06) 0%, transparent 40%),
+            radial-gradient(circle at 88% 12%, rgba(79, 70, 229, 0.07) 0%, transparent 40%),
+            #f1f5f9;
+          font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+          overflow-x: hidden;
         }
+        @keyframes jocWaveDrift {
+          0% { transform: translateX(0) translateY(0); }
+          50% { transform: translateX(-25%) translateY(4px); }
+          100% { transform: translateX(-50%) translateY(0); }
+        }
+        @keyframes jocWaveDriftReverse {
+          0% { transform: translateX(-50%) translateY(2px); }
+          50% { transform: translateX(-25%) translateY(-4px); }
+          100% { transform: translateX(0) translateY(2px); }
+        }
+        .joc-wave-backdrop {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 200px;
+          pointer-events: none;
+          z-index: 0;
+          overflow: hidden;
+        }
+        .joc-header-waves {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 78px;
+          pointer-events: none;
+          overflow: hidden;
+          z-index: 1;
+        }
+        .joc-wave-track {
+          position: absolute;
+          left: 0;
+          bottom: 0;
+          width: 200%;
+          height: 100%;
+          display: flex;
+        }
+        .joc-wave-track svg {
+          width: 50%;
+          height: 100%;
+          flex-shrink: 0;
+        }
+        .joc-wave-slow { animation: jocWaveDrift 20s linear infinite; }
+        .joc-wave-fast { animation: jocWaveDrift 13s linear infinite; }
+        .joc-wave-reverse { animation: jocWaveDriftReverse 24s linear infinite; }
         .joc-hover-lift:hover {
           transform: translateY(-1px);
-          box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+          box-shadow: 0 10px 15px -3px rgba(0,0,0,0.12);
         }
         .joc-focus-ring:focus {
           outline: none;
-          border-color: #2563EB !important;
-          box-shadow: 0 0 0 3px rgba(37,99,235,0.1) !important;
+          border-color: #4f46e5 !important;
+          box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12) !important;
+        }
+        .joc-bento-guide {
+          position: relative;
+          z-index: 2;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 18px;
+          margin-top: 8px;
+        }
+        .joc-guide-card {
+          background: rgba(255, 255, 255, 0.94);
+          backdrop-filter: blur(12px);
+          border: 1px solid rgba(203, 213, 225, 0.85);
+          border-radius: 20px;
+          padding: 22px;
+          box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.08);
+        }
+        .joc-guide-card h3 {
+          font-family: 'Space Grotesk', sans-serif;
+          font-size: 16px;
+          font-weight: 700;
+          color: #0f172a;
+          margin: 12px 0 6px;
+        }
+        .joc-guide-card p {
+          font-size: 13px;
+          color: #64748b;
+          line-height: 1.5;
+        }
+        @media (max-width: 900px) {
+          .joc-root { padding: 16px 14px 40px; }
+          .joc-bento-guide { grid-template-columns: 1fr; }
         }
       `}</style>
+
+      {/* Flowing Wavy Ambient Backdrop */}
+      <div className="joc-wave-backdrop" aria-hidden="true">
+        <div className="joc-wave-track joc-wave-slow">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(225, 29, 72, 0.06)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(225, 29, 72, 0.06)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+        <div className="joc-wave-track joc-wave-reverse">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(79, 70, 229, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(79, 70, 229, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+      </div>
 
       {/* Toast Notification */}
       <AnimatePresence>
@@ -826,8 +955,27 @@ const JobOrderCancellationForm = ({ onBack }) => {
         )}
       </AnimatePresence>
 
-      {/* Header */}
+      {/* Wavy Header */}
       <div style={styles.header}>
+        <div className="joc-header-waves" aria-hidden="true">
+          <div className="joc-wave-track joc-wave-fast">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(225, 29, 72, 0.24)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(225, 29, 72, 0.24)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+          <div className="joc-wave-track joc-wave-reverse">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.2)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.2)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+        </div>
+
         <div style={styles.headerLeft}>
           <button
             style={styles.backButton}
@@ -836,7 +984,12 @@ const JobOrderCancellationForm = ({ onBack }) => {
           >
             <FiArrowLeft />
           </button>
-          <h1 style={styles.title}>Job Order Cancellation</h1>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#fda4af', marginBottom: 4 }}>
+              Cancellation & Control
+            </div>
+            <h1 style={styles.title}>Job Order Cancellation</h1>
+          </div>
         </div>
         <button
           style={styles.downloadButton}
@@ -910,6 +1063,27 @@ const JobOrderCancellationForm = ({ onBack }) => {
           )}
         </AnimatePresence>
       </motion.div>
+
+      {/* Bento Guide Cards when no lot is loaded */}
+      {!searched && !record && !loading && (
+        <div className="joc-bento-guide">
+          <div className="joc-guide-card" style={{ borderTop: '4px solid #3b82f6' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #2563eb, #4f46e5)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🔍</div>
+            <h3>1. Search Lot Number</h3>
+            <p>Enter any active Lot Number (e.g., 11028) above to load full job order details, shades, and cutting quantities.</p>
+          </div>
+          <div className="joc-guide-card" style={{ borderTop: '4px solid #e11d48' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #e11d48, #f43f5e)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>✂️</div>
+            <h3>2. Partial or Full Cancellation</h3>
+            <p>Cancel specific shades or halt the entire lot with a documented cancellation reason and instant sheet sync.</p>
+          </div>
+          <div className="joc-guide-card" style={{ borderTop: '4px solid #10b981' }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg, #059669, #10b981)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>📄</div>
+            <h3>3. Download Audit Report</h3>
+            <p>Click <b>Download All</b> at the top right anytime to export a PDF summary of all cancelled job orders.</p>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       {record && (

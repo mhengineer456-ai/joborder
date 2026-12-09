@@ -5,7 +5,7 @@ import * as XLSX from "xlsx-js-style";
 const API_KEY = "AIzaSyAomDFBkOySlIxKWSKGHe6ATv9gvaBr7uk";
 const SPREADSHEET_ID = "1Hj3JeJEKB43aYYWv8gk2UhdU6BWuEQfCg5pBlTdBMNA";
 const SHEET_NAME = "Cutting";
-const RANGE = "A1:I";
+const RANGE = "A1:M";
 
 /* ===== Utils ===== */
 const num = (v) => {
@@ -103,7 +103,7 @@ function downloadLotExcelDesigned(sec) {
     left: { style: "thin", color: { rgb: "000000" } },
     right: { style: "thin", color: { rgb: "000000" } },
   };
-  
+
   const put = (r, c, style) => {
     const ref = encodeCell(r, c);
     if (!ws[ref]) ws[ref] = { t: "s", v: "" };
@@ -123,7 +123,7 @@ function downloadLotExcelDesigned(sec) {
       ws[ref].s = { ...(ws[ref].s || {}), fill: { fgColor: { rgb: "F9FAFB" } }, border };
     }
   }
-  
+
   [[2, 0], [2, 2], [2, 4], [3, 0], [3, 2], [3, 4]].forEach(([r, c]) =>
     put(r, c, { font: { bold: true } })
   );
@@ -337,26 +337,65 @@ export default function StylishCuttingViewer() {
   };
 
   return (
-    <div className="wrap">
+    <div className="det-wrap">
       <style>{css}</style>
 
-      <header className="hero">
+      {/* Flowing Wavy Ambient Backdrop */}
+      <div className="det-wave-backdrop" aria-hidden="true">
+        <div className="det-wave-track det-wave-slow">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(6, 182, 212, 0.08)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(6, 182, 212, 0.08)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+        <div className="det-wave-track det-wave-reverse">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(79, 70, 229, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(79, 70, 229, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+      </div>
+
+      <header className="det-hero">
+        <div className="det-header-waves" aria-hidden="true">
+          <div className="det-wave-track det-wave-fast">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(56, 189, 248, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(56, 189, 248, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+          <div className="det-wave-track det-wave-reverse">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.16)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.16)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+        </div>
+
         <div className="hero__top">
           <div className="hero__title-group">
             <h1 className="hero__title">
               <span className="hero__title-text">Cutting Matrix</span>
               <span className="hero__title-badge">Dashboard</span>
             </h1>
-            <div className="hero__sub">Professional cutting plan management system</div>
+            <div className="hero__sub">Professional cutting plan &amp; lot records management</div>
           </div>
           <div className="hero__stats">
-            <div className="stat">
-              <div className="stat__value">{sections.length}</div>
-              <div className="stat__label">Total Lots</div>
+            <div className="det-stat">
+              <div className="det-stat__value">{sections.length}</div>
+              <div className="det-stat__label">Total Lots</div>
             </div>
-            <div className="stat">
-              <div className="stat__value">{filtered.length}</div>
-              <div className="stat__label">Filtered</div>
+            <div className="det-stat det-stat--cyan">
+              <div className="det-stat__value">{filtered.length}</div>
+              <div className="det-stat__label">Filtered</div>
             </div>
           </div>
         </div>
@@ -364,7 +403,7 @@ export default function StylishCuttingViewer() {
         <div className="hero__controls">
           <div className="search-container">
             <svg className="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none">
-              <path d="M21 21L15 15M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M21 21L15 15M17 10C17 13.866 13.866 17 10 17C6.13401 17 3 13.866 3 10C3 6.13401 6.13401 3 10 3C13.866 3 17 6.13401 17 10Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <input
               className="search"
@@ -443,8 +482,8 @@ export default function StylishCuttingViewer() {
               }
               title="Back"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '6px'}}>
-                <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '6px' }}>
+                <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Back
             </button>
@@ -455,19 +494,19 @@ export default function StylishCuttingViewer() {
               disabled={loading}
               title="Refresh data"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '6px'}}>
-                <path d="M4 4V9H4.58152M19.9381 11C19.446 7.05369 16.0796 4 12 4C8.64262 4 5.76829 6.06817 4.58152 9M4.58152 9H9M20 20V15H19.4185M19.4185 15C18.2317 17.9318 15.3574 20 12 20C7.92038 20 4.55399 16.9463 4.06189 13M19.4185 15H15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '6px' }}>
+                <path d="M4 4V9H4.58152M19.9381 11C19.446 7.05369 16.0796 4 12 4C8.64262 4 5.76829 6.06817 4.58152 9M4.58152 9H9M20 20V15H19.4185M19.4185 15C18.2317 17.9318 15.3574 20 12 20C7.92038 20 4.55399 16.9463 4.06189 13M19.4185 15H15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               {loading ? "Refreshing..." : "Refresh"}
             </button>
 
-            <button 
-              className="btn btn--secondary" 
+            <button
+              className="btn btn--secondary"
               onClick={clearFilters}
               title="Clear all filters"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '6px'}}>
-                <path d="M6 18L18 6M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '6px' }}>
+                <path d="M6 18L18 6M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Clear Filters
             </button>
@@ -482,8 +521,8 @@ export default function StylishCuttingViewer() {
             </div>
           ) : err ? (
             <div className="error-message">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{marginRight: '8px'}}>
-                <path d="M12 8V12M12 16H12.01M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{ marginRight: '8px' }}>
+                <path d="M12 8V12M12 16H12.01M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               {err}
             </div>
@@ -510,10 +549,10 @@ export default function StylishCuttingViewer() {
             <div className="empty-state">
               <div className="empty-state__icon">
                 <svg width="64" height="64" viewBox="0 0 24 24" fill="none">
-                  <path d="M9.172 3.171C7.983 1.983 6.017 1.983 4.828 3.171C3.644 4.356 3.644 6.317 4.828 7.5M9.172 3.171L4.828 7.5M9.172 3.171L20.828 14.829C22.017 16.017 22.017 17.983 20.828 19.172C19.644 20.356 17.683 20.356 16.5 19.172L4.828 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  <path d="M14.828 9.172C16.017 7.983 17.983 7.983 19.172 9.172C20.356 10.356 20.356 12.317 19.172 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  <path d="M9 21H4C2.895 21 2 20.105 2 19V14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  <path d="M15 3H20C21.105 3 22 3.895 22 5V10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                  <path d="M9.172 3.171C7.983 1.983 6.017 1.983 4.828 3.171C3.644 4.356 3.644 6.317 4.828 7.5M9.172 3.171L4.828 7.5M9.172 3.171L20.828 14.829C22.017 16.017 22.017 17.983 20.828 19.172C19.644 20.356 17.683 20.356 16.5 19.172L4.828 7.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M14.828 9.172C16.017 7.983 17.983 7.983 19.172 9.172C20.356 10.356 20.356 12.317 19.172 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M9 21H4C2.895 21 2 20.105 2 19V14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d="M15 3H20C21.105 3 22 3.895 22 5V10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
               <h3 className="empty-state__title">No results found</h3>
@@ -541,22 +580,22 @@ export default function StylishCuttingViewer() {
 function LotCard({ sec, onOpen }) {
   const { lotNumber, style, fabric, garmentType } = sec.meta;
   const totalColors = sec.items.length;
-  
+
   return (
     <div className="card" onClick={onOpen}>
       <div className="card__top">
         <div className="badge">LOT {lotNumber || "—"}</div>
         <div className="color-count">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{marginRight: '4px'}}>
-            <path d="M7 21C4.79086 21 3 19.2091 3 17C3 14.7909 4.79086 13 7 13C9.20914 13 11 14.7909 11 17C11 19.2091 9.20914 21 7 21Z" stroke="currentColor" strokeWidth="1.5"/>
-            <path d="M11.7 11H19C20.6569 11 22 9.65685 22 8C22 6.34315 20.6569 5 19 5H17.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M6.3 11H5C3.34315 11 2 9.65685 2 8C2 6.34315 3.34315 5 5 5H6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M17 21C14.7909 21 13 19.2091 13 17C13 14.7909 14.7909 13 17 13C19.2091 13 21 14.7909 21 17C21 19.2091 19.2091 21 17 21Z" stroke="currentColor" strokeWidth="1.5"/>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ marginRight: '4px' }}>
+            <path d="M7 21C4.79086 21 3 19.2091 3 17C3 14.7909 4.79086 13 7 13C9.20914 13 11 14.7909 11 17C11 19.2091 9.20914 21 7 21Z" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M11.7 11H19C20.6569 11 22 9.65685 22 8C22 6.34315 20.6569 5 19 5H17.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M6.3 11H5C3.34315 11 2 9.65685 2 8C2 6.34315 3.34315 5 5 5H6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M17 21C14.7909 21 13 19.2091 13 17C13 14.7909 14.7909 13 17 13C19.2091 13 21 14.7909 21 17C21 19.2091 19.2091 21 17 21Z" stroke="currentColor" strokeWidth="1.5" />
           </svg>
           {totalColors} {totalColors === 1 ? 'Color' : 'Colors'}
         </div>
       </div>
-      
+
       <div className="card__content">
         <h3 className="card__title">{style || "Unnamed Style"}</h3>
         <div className="card__meta">
@@ -569,7 +608,7 @@ function LotCard({ sec, onOpen }) {
             <span className="meta-value">{garmentType || "—"}</span>
           </div>
         </div>
-        
+
         <div className="sizes-container">
           <div className="sizes-label">Sizes:</div>
           <div className="sizes-grid">
@@ -586,7 +625,7 @@ function LotCard({ sec, onOpen }) {
           </div>
         </div>
       </div>
-      
+
       <div className="card__footer">
         <div className="total-label">Total Pieces</div>
         <div className="total-value">
@@ -594,11 +633,11 @@ function LotCard({ sec, onOpen }) {
           <span className="total-unit">pcs</span>
         </div>
       </div>
-      
+
       <div className="card__hover">
         <span>View Details</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-          <path d="M9 18L15 12L9 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+          <path d="M9 18L15 12L9 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
     </div>
@@ -608,10 +647,29 @@ function LotCard({ sec, onOpen }) {
 /* ===== Full-screen modal ===== */
 function LotModal({ sec }) {
   const rowTotal = (it) => sec.sizes.reduce((a, sz) => a + num(it.perSizes[sz]), 0);
-  
+
   return (
     <div className="modal__body">
       <div className="modal__header">
+        <div className="det-header-waves" aria-hidden="true">
+          <div className="det-wave-track det-wave-fast">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(56, 189, 248, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(56, 189, 248, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+          <div className="det-wave-track det-wave-reverse">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.16)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.16)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+        </div>
+
         <div className="modal__header-content">
           <div className="modal__title-group">
             <h2 className="modal__title">
@@ -629,23 +687,23 @@ function LotModal({ sec }) {
                 <div className="modal-stat__value">{sec.sizes.length}</div>
                 <div className="modal-stat__label">Sizes</div>
               </div>
-              <div className="modal-stat">
+              <div className="modal-stat modal-stat--cyan">
                 <div className="modal-stat__value">{sec.grand.toLocaleString()}</div>
                 <div className="modal-stat__label">Total Pieces</div>
               </div>
             </div>
           </div>
-          
+
           <div className="modal__actions">
             <button
               className="btn btn--export"
               onClick={() => downloadLotExcelDesigned(sec)}
               title="Download Excel"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '6px'}}>
-                <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M7 10L12 15L17 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M12 15V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '6px' }}>
+                <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M7 10L12 15L17 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M12 15V3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Export Excel
             </button>
@@ -680,23 +738,23 @@ function LotModal({ sec }) {
                 <tr>
                   <th className="th th--color">
                     <div className="th-content">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '8px'}}>
-                        <path d="M7 21C4.79086 21 3 19.2091 3 17C3 14.7909 4.79086 13 7 13C9.20914 13 11 14.7909 11 17C11 19.2091 9.20914 21 7 21Z" stroke="currentColor" strokeWidth="1.5"/>
-                        <path d="M11.7 11H19C20.6569 11 22 9.65685 22 8C22 6.34315 20.6569 5 19 5H17.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                        <path d="M6.3 11H5C3.34315 11 2 9.65685 2 8C2 6.34315 3.34315 5 5 5H6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                        <path d="M17 21C14.7909 21 13 19.2091 13 17C13 14.7909 14.7909 13 17 13C19.2091 13 21 14.7909 21 17C21 19.2091 19.2091 21 17 21Z" stroke="currentColor" strokeWidth="1.5"/>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '8px' }}>
+                        <path d="M7 21C4.79086 21 3 19.2091 3 17C3 14.7909 4.79086 13 7 13C9.20914 13 11 14.7909 11 17C11 19.2091 9.20914 21 7 21Z" stroke="currentColor" strokeWidth="1.5" />
+                        <path d="M11.7 11H19C20.6569 11 22 9.65685 22 8C22 6.34315 20.6569 5 19 5H17.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        <path d="M6.3 11H5C3.34315 11 2 9.65685 2 8C2 6.34315 3.34315 5 5 5H6.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        <path d="M17 21C14.7909 21 13 19.2091 13 17C13 14.7909 14.7909 13 17 13C19.2091 13 21 14.7909 21 17C21 19.2091 19.2091 21 17 21Z" stroke="currentColor" strokeWidth="1.5" />
                       </svg>
                       Color
                     </div>
                   </th>
                   <th className="th th--table">
                     <div className="th-content">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '8px'}}>
-                        <path d="M4 4H20C21.1046 4 22 4.89543 22 6V18C22 19.1046 21.1046 20 20 20H4C2.89543 20 2 19.1046 2 18V6C2 4.89543 2.89543 4 4 4Z" stroke="currentColor" strokeWidth="1.5"/>
-                        <path d="M2 10H22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                        <path d="M2 15H22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                        <path d="M8 4V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                        <path d="M16 4V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '8px' }}>
+                        <path d="M4 4H20C21.1046 4 22 4.89543 22 6V18C22 19.1046 21.1046 20 20 20H4C2.89543 20 2 19.1046 2 18V6C2 4.89543 2.89543 4 4 4Z" stroke="currentColor" strokeWidth="1.5" />
+                        <path d="M2 10H22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        <path d="M2 15H22" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        <path d="M8 4V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        <path d="M16 4V20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
                       Cutting Table
                     </div>
@@ -704,9 +762,9 @@ function LotModal({ sec }) {
                   {sec.sizes.map((s) => (
                     <th key={s} className="th th--size">
                       <div className="th-content">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{marginRight: '6px'}}>
-                          <path d="M20 7H4C2.89543 7 2 7.89543 2 9V19C2 20.1046 2.89543 21 4 21H20C21.1046 21 22 20.1046 22 19V9C22 7.89543 21.1046 7 20 7Z" stroke="currentColor" strokeWidth="1.5"/>
-                          <path d="M16 21V3C16 2.46957 15.7893 1.96086 15.4142 1.58579C15.0391 1.21071 14.5304 1 14 1H10C9.46957 1 8.96086 1.21071 8.58579 1.58579C8.21071 1.96086 8 2.46957 8 3V21" stroke="currentColor" strokeWidth="1.5"/>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ marginRight: '6px' }}>
+                          <path d="M20 7H4C2.89543 7 2 7.89543 2 9V19C2 20.1046 2.89543 21 4 21H20C21.1046 21 22 20.1046 22 19V9C22 7.89543 21.1046 7 20 7Z" stroke="currentColor" strokeWidth="1.5" />
+                          <path d="M16 21V3C16 2.46957 15.7893 1.96086 15.4142 1.58579C15.0391 1.21071 14.5304 1 14 1H10C9.46957 1 8.96086 1.21071 8.58579 1.58579C8.21071 1.96086 8 2.46957 8 3V21" stroke="currentColor" strokeWidth="1.5" />
                         </svg>
                         {s}
                       </div>
@@ -714,8 +772,8 @@ function LotModal({ sec }) {
                   ))}
                   <th className="th th--total">
                     <div className="th-content">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{marginRight: '8px'}}>
-                        <path d="M8 17H16M8 12H16M12 17V7M7 21H17C18.1046 21 19 20.1046 19 19V5C19 3.89543 18.1046 3 17 3H7C5.89543 3 5 3.89543 5 5V19C5 20.1046 5.89543 21 7 21Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style={{ marginRight: '8px' }}>
+                        <path d="M8 17H16M8 12H16M12 17V7M7 21H17C18.1046 21 19 20.1046 19 19V5C19 3.89543 18.1046 3 17 3H7C5.89543 3 5 3.89543 5 5V19C5 20.1046 5.89543 21 7 21Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
                       Total Pcs
                     </div>
@@ -744,7 +802,7 @@ function LotModal({ sec }) {
                   </td>
                   <td className="td td--footer"></td>
                   {sec.colTotals.map((v, i) => (
-                    <td key={i} className="td td--footer td--total">
+                    <td key={i} className="td td--footer td--size">
                       <strong>{v.toLocaleString()}</strong>
                     </td>
                   ))}
@@ -767,7 +825,7 @@ function Modal({ children, onClose }) {
     const onKey = (e) => e.key === "Escape" && onClose();
     const html = document.documentElement;
     html.style.overflow = 'hidden';
-    
+
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
@@ -776,15 +834,15 @@ function Modal({ children, onClose }) {
   }, [onClose]);
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal__panel" onClick={(e) => e.stopPropagation()}>
-        <button 
-          className="modal__close" 
-          onClick={onClose} 
+    <div className="det-modal" role="dialog" aria-modal="true" onClick={onClose}>
+      <div className="det-modal__panel" onClick={(e) => e.stopPropagation()}>
+        <button
+          className="det-modal__close"
+          onClick={onClose}
           aria-label="Close"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-            <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
         {children}
@@ -863,41 +921,98 @@ body {
   min-height: 100vh;
 }
 
-.wrap {
-  min-height: 100vh;
+.det-wrap {
+  position: relative;
+  min-height: calc(100vh - 64px);
   color: var(--gray-800);
-  padding: 24px;
+  padding: 24px 28px 48px;
+  background:
+    radial-gradient(circle at 12% 15%, rgba(6, 182, 212, 0.08) 0%, transparent 40%),
+    radial-gradient(circle at 88% 12%, rgba(79, 70, 229, 0.08) 0%, transparent 40%),
+    #f1f5f9;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: hidden;
 }
 
-/* Hero Section */
-.hero {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  border-radius: var(--radius-2xl);
-  padding: 32px;
-  margin-bottom: 32px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: var(--shadow-xl);
-  position: relative;
+@keyframes detWaveDrift {
+  0% { transform: translateX(0) translateY(0); }
+  50% { transform: translateX(-25%) translateY(4px); }
+  100% { transform: translateX(-50%) translateY(0); }
+}
+
+@keyframes detWaveDriftReverse {
+  0% { transform: translateX(-50%) translateY(2px); }
+  50% { transform: translateX(-25%) translateY(-4px); }
+  100% { transform: translateX(0) translateY(2px); }
+}
+
+.det-wave-backdrop {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 200px;
+  pointer-events: none;
+  z-index: 0;
   overflow: hidden;
 }
 
-.hero::before {
-  content: '';
+.det-header-waves {
   position: absolute;
-  top: 0;
   left: 0;
   right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, var(--primary), var(--secondary), var(--accent));
-  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+  bottom: 0;
+  height: 86px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.det-wave-track {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 100%;
+  display: flex;
+}
+
+.det-wave-track svg {
+  width: 50%;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.det-wave-slow { animation: detWaveDrift 20s linear infinite; }
+.det-wave-fast { animation: detWaveDrift 13s linear infinite; }
+.det-wave-reverse { animation: detWaveDriftReverse 24s linear infinite; }
+
+/* Scoped Wavy Hero Section */
+.det-hero {
+  background: linear-gradient(135deg, #0f172a 0%, #0c4a6e 52%, #1e1b4b 100%);
+  border-radius: 22px;
+  padding: 26px 28px;
+  margin-bottom: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 40px -16px rgba(15, 23, 42, 0.45);
+  position: relative;
+  overflow: hidden;
+  z-index: 2;
+  color: #ffffff;
+}
+
+.det-hero > *:not(.det-header-waves) {
+  position: relative;
+  z-index: 2;
 }
 
 .hero__top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 28px;
+  align-items: center;
+  margin-bottom: 22px;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .hero__title-group {
@@ -907,14 +1022,15 @@ body {
 .hero__title {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 8px;
+  gap: 12px;
+  margin-bottom: 6px;
 }
 
 .hero__title-text {
-  font-size: 32px;
+  font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+  font-size: 30px;
   font-weight: 800;
-  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  background: linear-gradient(135deg, #ffffff 0%, #bae6fd 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -922,42 +1038,59 @@ body {
 }
 
 .hero__title-badge {
-  background: linear-gradient(135deg, var(--primary), var(--secondary));
-  color: white;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
   padding: 4px 12px;
-  border-radius: 20px;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .hero__sub {
-  color: var(--gray-500);
-  font-size: 16px;
+  color: #cbd5e1;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.5;
 }
 
 .hero__stats {
   display: flex;
-  gap: 24px;
+  gap: 14px;
 }
 
-.stat {
-  text-align: right;
+.det-stat {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  padding: 12px 20px;
+  min-width: 112px;
+  text-align: center;
 }
 
-.stat__value {
-  font-size: 28px;
+.det-stat--cyan {
+  background: rgba(6, 182, 212, 0.16);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.det-stat__value {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 26px;
   font-weight: 800;
-  color: var(--gray-900);
-  line-height: 1;
+  color: #ffffff;
+  line-height: 1.05;
 }
 
-.stat__label {
-  font-size: 14px;
-  color: var(--gray-500);
-  font-weight: 500;
+.det-stat__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #cbd5e1;
+  font-weight: 700;
+  margin-top: 4px;
+}
   margin-top: 4px;
 }
 
@@ -1174,23 +1307,28 @@ body {
 }
 
 /* Grid & Cards */
-.grid {
+.det-wrap .grid {
+  position: relative;
+  z-index: 2;
   display: grid;
-  gap: 24px;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  max-width: 1920px;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  max-width: 100%;
   margin: 0 auto;
 }
 
-.card {
-  background: white;
-  border-radius: var(--radius-xl);
+.det-wrap .card {
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(10px);
+  border-radius: 20px !important;
   overflow: hidden;
-  box-shadow: var(--shadow-lg);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.1) !important;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
   position: relative;
-  border: 1px solid var(--gray-100);
+  border: 1px solid rgba(203, 213, 225, 0.85) !important;
+  border-top: 4px solid #06b6d4 !important;
+  padding: 0 !important;
 }
 
 .card:hover {
@@ -1401,14 +1539,14 @@ body {
   margin-right: auto;
 }
 
-/* Modal */
-.modal {
+/* Scoped Centered Modal */
+.det-modal {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(15, 23, 42, 0.72);
   backdrop-filter: blur(8px);
   z-index: 9999;
   padding: 24px;
@@ -1426,22 +1564,24 @@ body {
   }
 }
 
-.modal__panel {
-  width: 100%;
-  max-width: 1400px;
+.det-modal__panel {
+  width: min(94vw, 1280px);
   max-height: 90vh;
-  background: white;
-  border-radius: var(--radius-2xl);
-  box-shadow: var(--shadow-2xl);
+  background: #ffffff;
+  border-radius: 22px;
+  box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   overflow: hidden;
   position: relative;
-  animation: modalSlideIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  animation: modalSlideIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 @keyframes modalSlideIn {
   from {
     opacity: 0;
-    transform: translateY(20px) scale(0.98);
+    transform: translateY(16px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -1449,116 +1589,152 @@ body {
   }
 }
 
-.modal__close {
+.det-modal__close {
   position: absolute;
-  right: 24px;
-  top: 24px;
-  background: white;
-  border: 1px solid var(--gray-200);
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-lg);
+  right: 22px;
+  top: 22px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  z-index: 10;
+  z-index: 20;
+  backdrop-filter: blur(8px);
   transition: all 0.2s ease;
-  box-shadow: var(--shadow);
 }
 
-.modal__close:hover {
-  background: var(--gray-50);
-  border-color: var(--gray-300);
+.det-modal__close:hover {
+  background: rgba(255, 255, 255, 0.26);
   transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
 }
 
-.modal__body {
+.det-wrap .modal__body,
+.det-modal .modal__body {
   height: 100%;
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
 }
 
-.modal__header {
-  padding: 32px 32px 0;
-  border-bottom: 1px solid var(--gray-100);
+.det-modal .modal__header {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #0f172a 0%, #0c4a6e 52%, #1e1b4b 100%);
+  padding: 24px 28px 22px;
+  color: #ffffff;
+  flex-shrink: 0;
 }
 
-.modal__header-content {
+.det-modal .modal__header > *:not(.det-header-waves) {
+  position: relative;
+  z-index: 2;
+}
+
+.det-modal .modal__header-content {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 24px;
+  gap: 20px;
+  flex-wrap: wrap;
 }
 
-.modal__title-group {
+.det-modal .modal__title-group {
   flex: 1;
+  min-width: 240px;
 }
 
-.modal__title {
-  font-size: 28px;
+.det-modal .modal__title {
+  font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+  font-size: 26px;
   font-weight: 800;
-  color: var(--gray-900);
-  margin-bottom: 8px;
+  color: #ffffff;
+  margin-bottom: 4px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.modal__subtitle {
-  font-size: 16px;
-  color: var(--gray-500);
+.det-modal .modal__subtitle {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 13.5px;
+  color: #cbd5e1;
   font-weight: 500;
 }
 
-.modal__stats {
+.det-modal .modal__stats {
   display: flex;
-  gap: 24px;
-  margin-top: 20px;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
 }
 
-.modal-stat {
+.det-modal .modal-stat {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  padding: 10px 18px;
   text-align: center;
-  min-width: 80px;
+  min-width: 96px;
+  backdrop-filter: blur(8px);
 }
 
-.modal-stat__value {
-  font-size: 24px;
+.det-modal .modal-stat--cyan {
+  background: rgba(6, 182, 212, 0.18);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.det-modal .modal-stat__value {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 22px;
   font-weight: 800;
-  color: var(--gray-900);
-  line-height: 1;
+  color: #ffffff;
+  line-height: 1.05;
 }
 
-.modal-stat__label {
-  font-size: 13px;
-  color: var(--gray-500);
-  font-weight: 500;
+.det-modal .modal-stat__label {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   margin-top: 4px;
 }
 
-.modal__actions {
+.det-modal .modal__actions {
   display: flex;
   gap: 12px;
+  padding-right: 54px;
+  align-items: center;
 }
 
-.modal__content {
+.det-modal .modal__content {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 32px 32px;
+  padding: 24px 28px 28px;
+  background: #f8fafc;
 }
 
-.info-grid {
+.det-modal .info-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-  margin-bottom: 32px;
-  background: var(--gray-50);
-  padding: 24px;
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--gray-100);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+  background: #ffffff;
+  padding: 18px 20px;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+@media (max-width: 768px) {
+  .det-modal .info-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .info-item {
@@ -1621,6 +1797,19 @@ body {
   align-items: center;
 }
 
+.th--color .th-content {
+  justify-content: flex-start;
+}
+
+.th--table .th-content,
+.th--size .th-content {
+  justify-content: center;
+}
+
+.th--total .th-content {
+  justify-content: flex-end;
+}
+
 .th--color {
   background: linear-gradient(135deg, #EDE9FE, #E0E7FF);
   color: var(--secondary);
@@ -1631,17 +1820,20 @@ body {
   background: linear-gradient(135deg, #FCE7F3, #FBCFE8);
   color: var(--accent);
   border-right: 1px solid var(--gray-200);
+  text-align: center;
 }
 
 .th--size {
   background: linear-gradient(135deg, #FEF3C7, #FDE68A);
   color: #92400E;
   border-right: 1px solid var(--gray-200);
+  text-align: center;
 }
 
 .th--total {
   background: linear-gradient(135deg, #D1FAE5, #A7F3D0);
   color: #047857;
+  text-align: right;
 }
 
 .td {
@@ -1670,18 +1862,21 @@ body {
 }
 
 .td--table {
+  text-align: center;
   border-right: 1px solid var(--gray-100);
 }
 
 .td--size {
   text-align: center;
   border-right: 1px solid var(--gray-100);
+  font-variant-numeric: tabular-nums;
 }
 
 .td--total {
   text-align: right;
   font-weight: 600;
   color: var(--gray-900);
+  font-variant-numeric: tabular-nums;
 }
 
 .tr--alt {

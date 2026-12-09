@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { BACKEND_API_URL } from "./config/api";
 
 const API_KEY = "AIzaSyAomDFBkOySlIxKWSKGHe6ATv9gvaBr7uk";
 const SHEET_ID = "1Frg7kHPiiGeydB02LsGKJ-0UeO8N45-19skJRRvU_Qg";
@@ -21,9 +22,8 @@ const HEADER_MAP = {
   printing: "Printing",
   pattern: "Pattern",
   style: "Style",
-  fabric: "FABRIC",
   brand: "BRAND",
-  fabricSupervisor: "FABRIC_SUPERVISOR"  // ADD THIS LINE
+  fabricSupervisor: "FABRIC_SUPERVISOR"
 };
 const UNIT_OPTIONS = ["SETS", "ROLLS", "PCS"];
 const ZIP_OPTIONS = ["YES", "NO", "NOT DECIDED"];
@@ -740,13 +740,60 @@ function getEmptyForm(currentOrderNo = "") {
     return `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${range}?key=${API_KEY}`;
   }, []);
 
+  const [fabricRefreshing, setFabricRefreshing] = useState(false);
+
+  const fetchFabricsFromApi = useCallback(async (forceRefresh = false) => {
+    const suffix = `/masters/fabrics${forceRefresh ? "?refresh=true" : ""}`;
+    const candidates =
+      typeof window !== "undefined" && window.location.hostname === "localhost"
+        ? [
+            `http://localhost:5002/api${suffix}`,
+            `http://localhost:5000/api${suffix}`,
+            `${BACKEND_API_URL}${suffix}`,
+          ]
+        : [`${BACKEND_API_URL}${suffix}`];
+
+    for (const url of candidates) {
+      try {
+        const r = await Promise.race([
+          fetch(url),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
+        ]);
+        if (r && r.ok) {
+          const json = await r.json();
+          if (json?.ok && Array.isArray(json.fabrics)) {
+            return json;
+          }
+        }
+      } catch (_) {
+        // try next candidate
+      }
+    }
+    return null;
+  }, []);
+
+  const handleRefreshFabrics = useCallback(async () => {
+    try {
+      setFabricRefreshing(true);
+      const fabricsData = await fetchFabricsFromApi(true);
+      if (fabricsData?.ok && Array.isArray(fabricsData.fabrics)) {
+        setLists((prev) => ({ ...prev, fabric: fabricsData.fabrics }));
+      }
+    } finally {
+      setFabricRefreshing(false);
+    }
+  }, [fetchFabricsFromApi]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         setLoading(true);
         setError("");
-        const res = await fetch(rangeUrl);
+        const [res, fabricsData] = await Promise.all([
+          fetch(rangeUrl),
+          fetchFabricsFromApi(refreshTick > 0),
+        ]);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
 
@@ -774,6 +821,9 @@ function getEmptyForm(currentOrderNo = "") {
           next[field] = colValues(HEADER_MAP[field]);
         }
 
+        // Fabric is strictly fetched from MySQL MasterRegistries (never from Google Sheet)
+        next.fabric = fabricsData?.ok && Array.isArray(fabricsData.fabrics) ? fabricsData.fabrics : [];
+
         if (!cancelled) setLists(next);
       } catch (e) {
         if (!cancelled) setError(`Failed to load dropdowns: ${e.message}`);
@@ -784,7 +834,7 @@ function getEmptyForm(currentOrderNo = "") {
     return () => {
       cancelled = true;
     };
-  }, [rangeUrl, refreshTick]);
+  }, [rangeUrl, refreshTick, fetchFabricsFromApi]);
 
   useEffect(() => {
     fetchNextJobNo();
@@ -1194,7 +1244,7 @@ const handleChange = (e) => {
   setFormData((prev) => ({ ...prev, [name]: value }));
 };
   // Add this new component before the Field component
-const SearchableSelect = ({ label, name, value, options, onChange, loading, emoji, disabled, required = true }) => {
+const SearchableSelect = ({ label, name, value, options, onChange, loading, emoji, disabled, required = true, onRefresh, refreshing = false }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -1246,13 +1296,42 @@ const SearchableSelect = ({ label, name, value, options, onChange, loading, emoj
               }
             }}
             onFocus={() => !isDisabled && setIsOpen(true)}
-            placeholder={disabled ? "Disabled by Direct Stitching" : loading ? "Loading options..." : `Search ${label}...`}
+            placeholder={disabled ? "Disabled by Direct Stitching" : loading || refreshing ? "Loading options..." : `Search ${label}...`}
             disabled={isDisabled}
             style={{
               ...styles.searchableInput,
               ...(isDisabled ? styles.disabledSelect : {})
             }}
           />
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!refreshing) onRefresh();
+              }}
+              disabled={refreshing}
+              title={`Refresh ${label} list from database`}
+              style={{
+                border: "1px solid #cbd5e1",
+                background: refreshing ? "#e0f2fe" : "#f8fafc",
+                color: "#0284c7",
+                borderRadius: "8px",
+                padding: "4px 9px",
+                marginRight: "6px",
+                fontSize: "12px",
+                fontWeight: 700,
+                cursor: refreshing ? "wait" : "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                flexShrink: 0,
+              }}
+            >
+              <span style={{ display: "inline-block", animation: refreshing ? "spin 0.8s linear infinite" : "none" }}>↻</span>
+              <span>{refreshing ? "..." : "Refresh"}</span>
+            </button>
+          )}
           <span style={styles.dropdownArrow}>
             {isOpen ? "▲" : "▼"}
           </span>
@@ -1406,10 +1485,49 @@ const handleSubmit = async (e) => {
   };
 
   return (
-    <form onSubmit={handleSubmit} style={styles.form}>
-      {/* Enhanced Header with modern design */}
-      <div style={styles.header}>
-        <div style={styles.headerTop}>
+    <form onSubmit={handleSubmit} style={styles.form} className="jo-form-root">
+      {/* Flowing Wavy Ambient Backdrop */}
+      <div className="jo-wave-backdrop" aria-hidden="true">
+        <div className="jo-wave-track jo-wave-slow">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(59, 130, 246, 0.07)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(59, 130, 246, 0.07)" d="M0,110 C200,175 400,45 640,105 C880,165 1120,40 1440,110 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+        <div className="jo-wave-track jo-wave-reverse">
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(139, 92, 246, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+          <svg viewBox="0 0 1440 200" preserveAspectRatio="none">
+            <path fill="rgba(139, 92, 246, 0.06)" d="M0,135 C260,70 500,185 780,120 C1060,55 1260,175 1440,135 L1440,200 L0,200 Z" />
+          </svg>
+        </div>
+      </div>
+
+      {/* Enhanced Wavy Hero Header */}
+      <div style={styles.header} className="jo-hero-header">
+        <div className="jo-header-waves" aria-hidden="true">
+          <div className="jo-wave-track jo-wave-fast">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(99, 102, 241, 0.22)" d="M0,45 Q75,15 150,45 T300,45 T450,45 T600,45 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+          <div className="jo-wave-track jo-wave-reverse">
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(56, 189, 248, 0.14)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+            <svg viewBox="0 0 600 80" preserveAspectRatio="none">
+              <path fill="rgba(56, 189, 248, 0.14)" d="M0,55 Q75,28 150,55 T300,55 T450,55 T600,55 L600,80 L0,80 Z" />
+            </svg>
+          </div>
+        </div>
+
+        <div style={styles.headerTop} className="jo-header-top">
           <div style={styles.headerLeft}>
             <div style={styles.logoWrapper}>
               <div style={styles.logo}>📋</div>
@@ -1492,12 +1610,12 @@ const handleSubmit = async (e) => {
       </div>
 
       {/* Main Content Grid */}
-      <div style={styles.mainGrid}>
+      <div style={styles.mainGrid} className="jo-main-grid">
         {/* Left Column - Product Details */}
         <div style={styles.column}>
-          <div style={styles.section}>
+          <div style={styles.section} className="jo-section-card jo-section-cyan">
             <div style={styles.sectionHeader}>
-              <div style={styles.sectionIcon}>🧵</div>
+              <div style={{ ...styles.sectionIcon, background: "linear-gradient(135deg, #0284c7, #06b6d4)", color: "#fff", border: "none", boxShadow: "0 8px 18px -4px rgba(6, 182, 212, 0.35)" }}>🧵</div>
               <div>
                 <h3 style={styles.sectionTitle}>Product Details</h3>
                 <p style={styles.sectionSubtitle}>Material specifications and measurements</p>
@@ -1524,6 +1642,8 @@ const handleSubmit = async (e) => {
   onChange={handleChange}
   loading={loading}
   required={true}
+  onRefresh={handleRefreshFabrics}
+  refreshing={fabricRefreshing}
 />
 
 <SearchableSelect
@@ -1623,9 +1743,9 @@ const handleSubmit = async (e) => {
 
         {/* Middle Column - Selection Details */}
         <div style={styles.column}>
-          <div style={styles.section}>
+          <div style={styles.section} className="jo-section-card jo-section-indigo">
             <div style={styles.sectionHeader}>
-              <div style={styles.sectionIcon}>📊</div>
+              <div style={{ ...styles.sectionIcon, background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", border: "none", boxShadow: "0 8px 18px -4px rgba(99, 102, 241, 0.35)" }}>📊</div>
               <div>
                 <h3 style={styles.sectionTitle}>Selection Details</h3>
                 <p style={styles.sectionSubtitle}>Client and garment specifications</p>
@@ -1752,9 +1872,9 @@ const handleSubmit = async (e) => {
 
         {/* Right Column - Additional Information */}
         <div style={styles.column}>
-          <div style={styles.section}>
+          <div style={styles.section} className="jo-section-card jo-section-emerald">
             <div style={styles.sectionHeader}>
-              <div style={styles.sectionIcon}>📝</div>
+              <div style={{ ...styles.sectionIcon, background: "linear-gradient(135deg, #059669, #10b981)", color: "#fff", border: "none", boxShadow: "0 8px 18px -4px rgba(16, 185, 129, 0.35)" }}>📝</div>
               <div>
                 <h3 style={styles.sectionTitle}>Accessory Information</h3>
                 <p style={styles.sectionSubtitle}>Style, finishing options, and attachments</p>
@@ -2777,46 +2897,57 @@ const Select = ({ label, name, value, options, onChange, loading, emoji, disable
 const styles = {
   // Layout
   form: {
-    maxWidth: 1440,
-    margin: "20px auto",
-    padding: "24px",
-    background: "#f8fafc",
-    minHeight: "100vh",
-    fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    position: "relative",
+    width: "100%",
+    maxWidth: "100%",
+    margin: "0",
+    padding: "24px 32px 56px",
+    background: "#f1f5f9",
+    minHeight: "calc(100vh - 64px)",
+    fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
+    overflowX: "hidden",
   },
 
   // Header
   header: {
-    background: "linear-gradient(135deg, #090085 0%, #004181 100%)",
-    borderRadius: "16px",
-    padding: "24px",
+    position: "relative",
+    overflow: "hidden",
+    background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 58%, #312e81 100%)",
+    borderRadius: "22px",
+    padding: "24px 28px",
     marginBottom: "24px",
-    boxShadow: "0 4px 20px rgba(0, 0, 0, 0.02), 0 1px 3px rgba(0, 0, 0, 0.05)",
-    border: "1px solid rgba(226, 232, 240, 0.6)",
+    boxShadow: "0 20px 40px -16px rgba(15, 23, 42, 0.45)",
+    border: "1px solid rgba(255, 255, 255, 0.1)",
   },
   headerTop: {
+    position: "relative",
+    zIndex: 2,
     display: "flex",
     justifyContent: "space-between",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: "24px",
+    flexWrap: "wrap",
   },
   headerLeft: {
     display: "flex",
-    gap: "20px",
+    alignItems: "center",
+    gap: "18px",
     flex: 1,
+    minWidth: "260px",
   },
   logoWrapper: {
     width: "56px",
     height: "56px",
-    background: "linear-gradient(135deg, #ffffff, #8b5cf6)",
-    borderRadius: "12px",
+    background: "linear-gradient(135deg, #38bdf8 0%, #6366f1 100%)",
+    borderRadius: "16px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    boxShadow: "0 4px 12px rgba(99, 102, 241, 0.3)",
+    boxShadow: "0 10px 24px rgba(56, 189, 248, 0.35)",
+    flexShrink: 0,
   },
   logo: {
-    fontSize: "28px",
+    fontSize: "26px",
     color: "white",
   },
   headerTitleSection: {
@@ -2824,118 +2955,124 @@ const styles = {
   },
   mainTitle: {
     margin: 0,
+    fontFamily: "'Space Grotesk', 'Plus Jakarta Sans', sans-serif",
     fontSize: "28px",
     fontWeight: 700,
     color: "#ffffff",
-    letterSpacing: "-0.5px",
-    lineHeight: 1.2,
+    letterSpacing: "-0.02em",
+    lineHeight: 1.15,
   },
   badgeContainer: {
     display: "flex",
     gap: "8px",
-    marginTop: "4px",
+    marginTop: "6px",
   },
   badge: {
-    background: "#e2e8f0",
-    color: "#475569",
-    fontSize: "12px",
-    fontWeight: 600,
-    padding: "4px 10px",
-    borderRadius: "20px",
+    background: "rgba(255, 255, 255, 0.14)",
+    color: "#e0e7ff",
+    border: "1px solid rgba(255, 255, 255, 0.18)",
+    fontSize: "11px",
+    fontWeight: 700,
+    letterSpacing: "0.04em",
+    padding: "3px 10px",
+    borderRadius: "99px",
+    backdropFilter: "blur(6px)",
   },
   headerSubtitle: {
-    margin: "8px 0 0",
+    margin: "7px 0 0",
+    fontSize: "13.5px",
+    color: "#cbd5e1",
+  },
+  // Searchable Select
+  searchableSelect: {
+    position: "relative",
+    width: "100%",
+    border: "1px solid #cbd5e1",
+    borderRadius: "11px",
+    background: "#ffffff",
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    transition: "all 0.2s ease",
+  },
+  searchableSelectOpen: {
+    borderColor: "#4f46e5",
+    boxShadow: "0 0 0 4px rgba(79, 70, 229, 0.12)",
+  },
+  searchableInput: {
+    flex: 1,
+    padding: "10px 12px",
+    border: "none",
+    borderRadius: "11px",
+    fontSize: "14.5px",
+    fontWeight: 500,
+    color: "#0f172a",
+    background: "transparent",
+    outline: "none",
+    cursor: "pointer",
+  },
+  dropdownArrow: {
+    padding: "0 12px",
+    color: "#64748b",
+    fontSize: "12px",
+    pointerEvents: "none",
+  },
+  dropdownList: {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    left: 0,
+    right: 0,
+    maxHeight: "300px",
+    overflowY: "auto",
+    background: "#ffffff",
+    border: "1px solid #e2e8f0",
+    borderRadius: "12px",
+    boxShadow: "0 14px 30px -6px rgba(15, 23, 42, 0.16)",
+    zIndex: 1000,
+  },
+  dropdownItem: {
+    padding: "10px 14px",
+    cursor: "pointer",
     fontSize: "14px",
-    color: "#ffffff",
+    color: "#1e293b",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    transition: "background 0.15s",
   },
-  // Add these to your styles object
-searchableSelect: {
-  position: "relative",
-  width: "100%",
-  border: "1px solid #e2e8f0",
-  borderRadius: "8px",
-  background: "#ffffff",
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-},
-searchableSelectOpen: {
-  borderColor: "#6366f1",
-  boxShadow: "0 0 0 3px rgba(99, 102, 241, 0.1)",
-},
-searchableInput: {
-  flex: 1,
-  padding: "10px 12px",
-  border: "none",
-  borderRadius: "8px",
-  fontSize: "17px",
-  color: "#000000",
-  background: "transparent",
-  outline: "none",
-  cursor: "pointer",
-},
-dropdownArrow: {
-  padding: "0 12px",
-  color: "#64748b",
-  fontSize: "12px",
-  pointerEvents: "none",
-},
-dropdownList: {
-  position: "absolute",
-  top: "calc(100% + 4px)",
-  left: 0,
-  right: 0,
-  maxHeight: "300px",
-  overflowY: "auto",
-  background: "#ffffff",
-  border: "1px solid #e2e8f0",
-  borderRadius: "8px",
-  boxShadow: "0 4px 12px rgba(0, 0, 0, 0.1)",
-  zIndex: 1000,
-},
-dropdownItem: {
-  padding: "10px 12px",
-  cursor: "pointer",
-  fontSize: "14px",
-  color: "#1e293b",
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  transition: "background 0.2s",
-  "&:hover": {
-    background: "#f1f5f9",
+  dropdownItemSelected: {
+    background: "#eef2ff",
+    color: "#4f46e5",
+    fontWeight: 600,
   },
-},
-dropdownItemSelected: {
-  background: "#eef2ff",
-  color: "#6366f1",
-  fontWeight: 500,
-},
-dropdownEmpty: {
-  padding: "20px",
-  textAlign: "center",
-  color: "#64748b",
-  fontSize: "14px",
-},
-checkMark: {
-  color: "#6366f1",
-  fontWeight: "bold",
-  fontSize: "14px",
-},
+  dropdownEmpty: {
+    padding: "20px",
+    textAlign: "center",
+    color: "#64748b",
+    fontSize: "14px",
+  },
+  checkMark: {
+    color: "#4f46e5",
+    fontWeight: "bold",
+    fontSize: "14px",
+  },
   headerRight: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
+    gap: "12px",
     alignItems: "flex-end",
   },
   orderInfo: {
     display: "flex",
-    gap: "16px",
-    background: "#ffffff",
-    padding: "12px 16px",
-    borderRadius: "12px",
-    border: "1px solid #e2e8f0",
+    gap: "14px",
+    alignItems: "center",
+    background: "rgba(255, 255, 255, 0.96)",
+    padding: "10px 16px",
+    borderRadius: "14px",
+    border: "1px solid rgba(255, 255, 255, 0.3)",
+    boxShadow: "0 8px 20px rgba(15, 23, 42, 0.18)",
+    flexWrap: "wrap",
   },
   orderNumber: {
     display: "flex",
@@ -2943,24 +3080,28 @@ checkMark: {
     gap: "8px",
   },
   orderLabel: {
-    fontSize: "13px",
+    fontSize: "12px",
     color: "#64748b",
-    fontWeight: 500,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
   },
   orderValue: {
+    fontFamily: "'Space Grotesk', sans-serif",
     fontSize: "16px",
     fontWeight: 700,
-    color: "#0f172a",
+    color: "#1e1b4b",
   },
   refreshOrderBtn: {
     border: "none",
-    background: "#f1f5f9",
-    width: "24px",
-    height: "24px",
-    borderRadius: "6px",
+    background: "#eef2ff",
+    width: "26px",
+    height: "26px",
+    borderRadius: "8px",
     cursor: "pointer",
-    color: "#475569",
+    color: "#4f46e5",
     fontSize: "14px",
+    fontWeight: 700,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -2971,34 +3112,39 @@ checkMark: {
     gap: "8px",
   },
   dateLabel: {
-    fontSize: "13px",
+    fontSize: "12px",
     color: "#64748b",
-    fontWeight: 500,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
   },
   dateInput: {
-    border: "1px solid #e2e8f0",
-    borderRadius: "6px",
-    padding: "6px 10px",
-    fontSize: "14px",
+    border: "1px solid #cbd5e1",
+    borderRadius: "8px",
+    padding: "5px 10px",
+    fontSize: "13.5px",
+    fontWeight: 600,
     color: "#0f172a",
-    background: "#ffffff",
+    background: "#f8fafc",
   },
   actionGroup: {
     display: "flex",
     gap: "8px",
+    flexWrap: "wrap",
   },
   actionButton: {
     display: "flex",
     alignItems: "center",
     gap: "6px",
     padding: "8px 14px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-    color: "#475569",
-    fontSize: "13px",
-    fontWeight: 500,
+    borderRadius: "10px",
+    border: "1px solid rgba(255, 255, 255, 0.22)",
+    background: "rgba(255, 255, 255, 0.12)",
+    color: "#ffffff",
+    fontSize: "12.5px",
+    fontWeight: 600,
     cursor: "pointer",
+    backdropFilter: "blur(8px)",
     transition: "all 0.2s",
   },
   actionIcon: {
@@ -3009,13 +3155,14 @@ checkMark: {
     alignItems: "center",
     gap: "6px",
     padding: "8px 14px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-    color: "#475569",
-    fontSize: "13px",
-    fontWeight: 500,
+    borderRadius: "10px",
+    border: "1px solid rgba(56, 189, 248, 0.45)",
+    background: "rgba(56, 189, 248, 0.18)",
+    color: "#e0f2fe",
+    fontSize: "12.5px",
+    fontWeight: 600,
     cursor: "pointer",
+    backdropFilter: "blur(8px)",
   },
   refreshIcon: {
     fontSize: "14px",
@@ -3023,10 +3170,10 @@ checkMark: {
   backButton: {
     width: "36px",
     height: "36px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-    color: "#475569",
+    borderRadius: "10px",
+    border: "1px solid rgba(255, 255, 255, 0.22)",
+    background: "rgba(255, 255, 255, 0.12)",
+    color: "#ffffff",
     fontSize: "16px",
     cursor: "pointer",
     display: "flex",
@@ -3036,10 +3183,13 @@ checkMark: {
 
   // Main Grid
   mainGrid: {
+    position: "relative",
+    zIndex: 2,
     display: "grid",
     gridTemplateColumns: "repeat(3, 1fr)",
     gap: "20px",
-    marginBottom: "24px",
+    marginBottom: "28px",
+    alignItems: "start",
   },
   column: {
     minWidth: 0,
@@ -3047,11 +3197,14 @@ checkMark: {
 
   // Sections
   section: {
-    background: "#ffffff",
-    borderRadius: "16px",
-    padding: "20px",
-    boxShadow: "0 2px 12px rgba(0, 0, 0, 0.02), 0 1px 2px rgba(0, 0, 0, 0.03)",
-    border: "1px solid #edf2f7",
+    position: "relative",
+    overflow: "hidden",
+    background: "rgba(255, 255, 255, 0.94)",
+    backdropFilter: "blur(12px)",
+    borderRadius: "20px",
+    padding: "22px",
+    boxShadow: "0 10px 28px -10px rgba(15, 23, 42, 0.08)",
+    border: "1px solid rgba(226, 232, 240, 0.9)",
     height: "fit-content",
   },
   sectionHeader: {
@@ -3060,49 +3213,50 @@ checkMark: {
     gap: "12px",
     marginBottom: "20px",
     paddingBottom: "16px",
-    borderBottom: "2px solid #f1f5f9",
+    borderBottom: "1px solid #f1f5f9",
   },
   sectionIcon: {
-    width: "40px",
-    height: "40px",
+    width: "42px",
+    height: "42px",
     background: "linear-gradient(135deg, #f1f5f9, #ffffff)",
-    borderRadius: "10px",
+    borderRadius: "12px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     fontSize: "20px",
     border: "1px solid #e2e8f0",
+    flexShrink: 0,
   },
   sectionTitle: {
     margin: 0,
-    fontSize: "19px",
-    fontWeight: 900,
-    color: "#002b70",
+    fontFamily: "'Space Grotesk', 'Plus Jakarta Sans', sans-serif",
+    fontSize: "18px",
+    fontWeight: 700,
+    color: "#0f172a",
   },
   sectionSubtitle: {
     margin: "2px 0 0",
     fontSize: "12px",
-    color: "#000000",
+    color: "#64748b",
   },
   sectionContent: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
+    gap: "15px",
   },
-  // Add to styles object
-glassCard: {
-  background: "rgba(255, 255, 255, 0.9)",
-  backdropFilter: "blur(10px)",
-  border: "1px solid rgba(255, 255, 255, 0.2)",
-  boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.07)",
-},
+  glassCard: {
+    background: "rgba(255, 255, 255, 0.92)",
+    backdropFilter: "blur(12px)",
+    border: "1px solid rgba(255, 255, 255, 0.3)",
+    boxShadow: "0 8px 32px 0 rgba(31, 38, 135, 0.07)",
+  },
 
-gradientBorder: {
-  position: "relative",
-  background: "linear-gradient(white, white) padding-box, linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899) border-box",
-  border: "2px solid transparent",
-  borderRadius: "16px",
-},
+  gradientBorder: {
+    position: "relative",
+    background: "linear-gradient(white, white) padding-box, linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899) border-box",
+    border: "2px solid transparent",
+    borderRadius: "16px",
+  },
 
   // Form Fields
   fieldContainer: {
@@ -3113,9 +3267,9 @@ gradientBorder: {
     alignItems: "center",
     gap: "6px",
     marginBottom: "6px",
-    fontSize: "16px",
-    fontWeight: 500,
-    color: "#002558",
+    fontSize: "13px",
+    fontWeight: 700,
+    color: "#334155",
   },
   fieldEmoji: {
     fontSize: "14px",
@@ -3123,25 +3277,27 @@ gradientBorder: {
   fieldRequired: {
     color: "#ef4444",
     marginLeft: "2px",
-    fontSize: "14px",
+    fontSize: "13px",
   },
   input: {
     width: "100%",
     padding: "10px 12px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    fontSize: "18px",
-    color: "#000000",
+    borderRadius: "11px",
+    border: "1px solid #cbd5e1",
+    fontSize: "14.5px",
+    fontWeight: 500,
+    color: "#0f172a",
     background: "#ffffff",
     transition: "all 0.2s",
   },
   select: {
     width: "100%",
-    padding: "10px 12px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
-    fontSize: "18px",
-    color: "#000000",
+    padding: "10px 36px 10px 12px",
+    borderRadius: "11px",
+    border: "1px solid #cbd5e1",
+    fontSize: "14.5px",
+    fontWeight: 500,
+    color: "#0f172a",
     background: "#ffffff",
     cursor: "pointer",
     appearance: "none",
@@ -3153,7 +3309,7 @@ gradientBorder: {
   readOnlyInput: {
     width: "100%",
     padding: "10px 12px",
-    borderRadius: "8px",
+    borderRadius: "11px",
     border: "1px solid #e2e8f0",
     fontSize: "14px",
     color: "#64748b",
@@ -3163,20 +3319,21 @@ gradientBorder: {
   clickableInput: {
     width: "100%",
     padding: "10px 12px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
+    borderRadius: "11px",
+    border: "1px solid #cbd5e1",
     fontSize: "14px",
-    color: "#1e293b",
+    fontWeight: 500,
+    color: "#0f172a",
     background: "#ffffff",
     cursor: "pointer",
   },
   textarea: {
     width: "100%",
     padding: "10px 12px",
-    borderRadius: "8px",
-    border: "1px solid #e2e8f0",
+    borderRadius: "11px",
+    border: "1px solid #cbd5e1",
     fontSize: "14px",
-    color: "#1e293b",
+    color: "#0f172a",
     background: "#ffffff",
     resize: "vertical",
     minHeight: "80px",
@@ -3324,19 +3481,22 @@ gradientBorder: {
     marginTop: "32px",
   },
   submitButton: {
-    padding: "14px 48px",
-    background: "linear-gradient(135deg, #00026d, #1e0064)",
+    position: "relative",
+    zIndex: 2,
+    padding: "15px 52px",
+    background: "linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%)",
     color: "white",
     border: "none",
-    borderRadius: "30px",
-    fontSize: "16px",
-    fontWeight: 600,
+    borderRadius: "99px",
+    fontSize: "15.5px",
+    fontWeight: 700,
+    letterSpacing: "0.02em",
     cursor: "pointer",
     display: "flex",
     alignItems: "center",
     gap: "10px",
-    boxShadow: "0 4px 20px rgba(99, 102, 241, 0.4)",
-    transition: "all 0.2s",
+    boxShadow: "0 14px 30px -8px rgba(79, 70, 229, 0.5)",
+    transition: "all 0.2s ease",
   },
   submitIcon: {
     fontSize: "18px",
@@ -3720,8 +3880,107 @@ gradientBorder: {
 
 // Global styles
 const globalStyles = `
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+
   @keyframes spin {
     to { transform: rotate(360deg); }
+  }
+
+  @keyframes joWaveDrift {
+    0% { transform: translateX(0) translateY(0); }
+    50% { transform: translateX(-25%) translateY(4px); }
+    100% { transform: translateX(-50%) translateY(0); }
+  }
+
+  @keyframes joWaveDriftReverse {
+    0% { transform: translateX(-50%) translateY(2px); }
+    50% { transform: translateX(-25%) translateY(-4px); }
+    100% { transform: translateX(0) translateY(2px); }
+  }
+
+  .jo-wave-backdrop {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 200px;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .jo-header-waves {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 76px;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+  }
+
+  .jo-wave-track {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 200%;
+    height: 100%;
+    display: flex;
+  }
+
+  .jo-wave-track svg {
+    width: 50%;
+    height: 100%;
+    flex-shrink: 0;
+  }
+
+  .jo-wave-slow {
+    animation: joWaveDrift 20s linear infinite;
+  }
+
+  .jo-wave-fast {
+    animation: joWaveDrift 13s linear infinite;
+  }
+
+  .jo-wave-reverse {
+    animation: joWaveDriftReverse 24s linear infinite;
+  }
+
+  .jo-section-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+  }
+
+  .jo-section-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 36px -14px rgba(15, 23, 42, 0.12) !important;
+  }
+
+  .jo-section-cyan {
+    border-top: 4px solid #06b6d4 !important;
+  }
+
+  .jo-section-indigo {
+    border-top: 4px solid #6366f1 !important;
+  }
+
+  .jo-section-emerald {
+    border-top: 4px solid #10b981 !important;
+  }
+
+  @media (max-width: 1180px) {
+    .jo-main-grid {
+      grid-template-columns: 1fr 1fr !important;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .jo-form-root {
+      padding: 16px 14px 40px !important;
+    }
+    .jo-main-grid {
+      grid-template-columns: 1fr !important;
+    }
   }
   
   * {
@@ -3731,14 +3990,14 @@ const globalStyles = `
   body {
     margin: 0;
     padding: 0;
-    background: #f8fafc;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #f1f5f9;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   }
   
   input:focus, select:focus, textarea:focus {
     outline: none;
-    border-color: #6366f1 !important;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1) !important;
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12) !important;
   }
   
   button:hover:not(:disabled) {

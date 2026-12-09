@@ -5049,6 +5049,96 @@ const JobOrders = () => {
         .jox-alert--error{background:#fef2f2 !important;color:#dc2626 !important;border-color:#fecaca !important}
         .jox-skel{padding:2rem;text-align:center;border-radius:10px;color:#64748b;font-weight:700;
           background:linear-gradient(to right,#f1f5f9 8%,#e2e8f0 18%,#f1f5f9 33%);background-size:800px 104px;animation:jox-shimmer 1.5s infinite linear}
+        @keyframes jox-spin { to { transform: rotate(360deg); } }
+        .jox-btn-spinner {
+          display: inline-block;
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(37, 99, 235, 0.25);
+          border-top-color: #2563eb;
+          border-radius: 50%;
+          animation: jox-spin 0.75s linear infinite;
+          vertical-align: middle;
+        }
+        .jox-loader-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          margin-top: 4px;
+        }
+        .jox-loader-card {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 16px;
+          padding: 28px 24px;
+          border-radius: 14px;
+          background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%) !important;
+          border: 1px solid #dbe4f0 !important;
+          box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+        }
+        .jox-spinner {
+          width: 40px;
+          height: 40px;
+          border-radius: 50%;
+          border: 3.5px solid #e2e8f0;
+          border-top-color: #2563eb;
+          border-right-color: #4f46e5;
+          animation: jox-spin 0.8s linear infinite;
+          flex-shrink: 0;
+        }
+        .jox-loader-title {
+          font-size: 1rem;
+          font-weight: 800;
+          color: #0f172a !important;
+        }
+        .jox-loader-sub {
+          font-size: 0.82rem;
+          font-weight: 500;
+          color: #64748b !important;
+          margin-top: 2px;
+        }
+        .jox-skel-table {
+          background: #ffffff !important;
+          border: 1px solid #e2e8f0 !important;
+          border-radius: 12px;
+          overflow: hidden;
+          box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        }
+        .jox-skel-row {
+          display: grid;
+          grid-template-columns: 0.7fr 0.8fr 0.8fr 1.3fr 1fr 1fr 1.4fr 0.9fr;
+          gap: 12px;
+          padding: 14px 16px;
+          border-bottom: 1px solid #f1f5f9;
+          align-items: center;
+        }
+        .jox-skel-row:last-child { border-bottom: none; }
+        .jox-skel-bar {
+          height: 12px;
+          border-radius: 6px;
+          background: linear-gradient(90deg, #f1f5f9 20%, #e2e8f0 50%, #f1f5f9 80%);
+          background-size: 400px 100%;
+          animation: jox-shimmer 1.35s infinite linear;
+        }
+        .jox-sync-banner {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 9px 14px;
+          border-radius: 10px;
+          background: linear-gradient(135deg, #eff6ff 0%, #eef2ff 100%) !important;
+          border: 1px solid #bfdbfe !important;
+          color: #1e40af !important;
+          font-size: 0.84rem;
+          font-weight: 700;
+          margin-bottom: 10px;
+        }
+        .jox-tablewrap.is-syncing {
+          opacity: 0.65;
+          transition: opacity 0.2s ease;
+          pointer-events: none;
+        }
         .jox-th--expander{width:36px;text-align:center}
         .jox-td--expander{text-align:center}
         .jox-expander{background:#eff6ff !important;border:1px solid #bfdbfe !important;color:#2563eb !important;border-radius:8px;padding:.2rem .45rem;cursor:pointer;font-weight:800;font-size:0.75rem;transition:all .15s ease}
@@ -5266,8 +5356,10 @@ const JobOrders = () => {
               disabled={loadingGeneratedLots}
               title="Refresh generated lots status"
             >
-              <span className="jox-ico">{loadingGeneratedLots ? "⏳" : "🔄"}</span>
-              <span>{loadingGeneratedLots ? "Loading…" : "Check Generated"}</span>
+              <span className="jox-ico">
+                {loadingGeneratedLots ? <span className="jox-btn-spinner" /> : "🔄"}
+              </span>
+              <span>{loadingGeneratedLots ? "Checking…" : "Check Generated"}</span>
             </button>
 
             <button
@@ -5276,7 +5368,9 @@ const JobOrders = () => {
               disabled={loading || refreshing || pdfBatchBusy || rows.length === 0}
               title="Download a single PDF containing page 1 of every matching order"
             >
-              <span className="jox-ico">{pdfBatchBusy === "first" ? "⏳" : "⬇️"}</span>
+              <span className="jox-ico">
+                {pdfBatchBusy === "first" ? <span className="jox-btn-spinner" /> : "⬇️"}
+              </span>
               <span>{pdfBatchBusy === "first" ? "Building…" : "Download FP"}</span>
             </button>
             <button
@@ -5285,7 +5379,9 @@ const JobOrders = () => {
               disabled={loading || refreshing}
               title="Refresh data from Google Sheets"
             >
-              <span className="jox-ico">{refreshing ? "⏳" : "🔄"}</span>
+              <span className="jox-ico">
+                {refreshing ? <span className="jox-btn-spinner" /> : "🔄"}
+              </span>
               <span>{refreshing ? "Refreshing…" : "Refresh"}</span>
             </button>
 
@@ -5558,11 +5654,43 @@ const JobOrders = () => {
         )}
 
         {loading ? (
-          <div className="jox-skel">Loading job orders…</div>
+          <div className="jox-loader-wrap" role="status" aria-live="polite">
+            <div className="jox-loader-card">
+              <div className="jox-spinner" aria-hidden="true" />
+              <div>
+                <div className="jox-loader-title">Loading Job Orders…</div>
+                <div className="jox-loader-sub">Fetching live job orders and PDF status from Google Sheets</div>
+              </div>
+            </div>
+            <div className="jox-skel-table" aria-hidden="true">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="jox-skel-row">
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                  <div className="jox-skel-bar" />
+                </div>
+              ))}
+            </div>
+          </div>
         ) : (
           <>
+            {(refreshing || loadingGeneratedLots) && (
+              <div className="jox-sync-banner" role="status" aria-live="polite">
+                <span className="jox-btn-spinner" aria-hidden="true" />
+                <span>
+                  {refreshing
+                    ? "Refreshing job orders from Google Sheets…"
+                    : "Checking generated PDF lot status…"}
+                </span>
+              </div>
+            )}
             {/* ===== Table ===== */}
-            <div className="jox-tablewrap">
+            <div className={`jox-tablewrap ${refreshing ? "is-syncing" : ""}`}>
               <table className="jox-table">
                 <thead className="jox-thead">
                   <tr>

@@ -480,28 +480,42 @@ const JobOrderAmendment = () => {
 
   return (
     <div className="joa-app-wrapper">
-      {/* Top Navbar Header */}
+      {/* Top Wavy Hero Header */}
       <header className="joa-navbar">
-        <div className="joa-nav-left">
-          <button className="joa-nav-back" onClick={() => navigate("/dashboard")} title="Back to Dashboard">
-            <FiArrowLeft />
-          </button>
-          <div className="joa-nav-brand">
-            <div className="joa-nav-icon">
-              <FiEdit3 />
-            </div>
-            <div>
-              <h1 className="joa-nav-title">Job Order Amendment </h1>
-              <p className="joa-nav-subtitle">Update authorized specifications with full audit tracking</p>
-            </div>
-          </div>
+        <div className="joa-hero-waves" aria-hidden="true">
+          <svg className="joa-wave joa-wave-1" viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path d="M0,64 C240,110 480,10 720,58 C960,106 1200,20 1440,64 L1440,120 L0,120 Z" />
+          </svg>
+          <svg className="joa-wave joa-wave-2" viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path d="M0,78 C320,24 640,116 960,64 C1180,28 1320,86 1440,70 L1440,120 L0,120 Z" />
+          </svg>
         </div>
 
-        <div className="joa-nav-right">
-          <div className="joa-user-pill">
-            <span className="joa-user-dot" />
-            <FiUser className="joa-user-ic" />
-            <span>{loggedInUser}</span>
+        <div className="joa-nav-inner">
+          <div className="joa-nav-left">
+            <button className="joa-nav-back" onClick={() => navigate("/dashboard")} title="Back to Dashboard">
+              <FiArrowLeft />
+            </button>
+            <div className="joa-nav-brand">
+              <div className="joa-nav-icon">
+                <FiEdit3 />
+              </div>
+              <div>
+                <div className="joa-nav-title-row">
+                  <h1 className="joa-nav-title">Job Order Amendment</h1>
+                  <span className="joa-hero-pill">AUDIT TRAIL • LIVE SYNC</span>
+                </div>
+                <p className="joa-nav-subtitle">Update authorized specifications with full audit tracking</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="joa-nav-right">
+            <div className="joa-user-pill">
+              <span className="joa-user-dot" />
+              <FiUser className="joa-user-ic" />
+              <span>{loggedInUser}</span>
+            </div>
           </div>
         </div>
       </header>
@@ -608,6 +622,11 @@ const JobOrderAmendment = () => {
             <div className="joa-details-view">
               {/* Top Passport Bar */}
               <div className="joa-passport-bar">
+                <div className="joa-passport-waves" aria-hidden="true">
+                  <svg className="joa-pwave" viewBox="0 0 1440 120" preserveAspectRatio="none">
+                    <path d="M0,72 C320,24 640,112 960,64 C1180,32 1320,84 1440,68 L1440,120 L0,120 Z" />
+                  </svg>
+                </div>
                 <div className="joa-passport-item main">
                   <span className="joa-pass-label">LOT NUMBER</span>
                   <span className="joa-pass-val font-mono">#{formData.lotNumber || "—"}</span>

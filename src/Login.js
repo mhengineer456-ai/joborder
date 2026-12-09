@@ -18,7 +18,7 @@ import {
 } from "react-icons/fi";
 
 export default function Login() {
-  const { login, credentials, fetchCredentials, loadingCreds } = useAuth();
+  const { login, credentials, fetchCredentials, loadingCreds, credsSynced } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || "/dashboard";
@@ -134,9 +134,13 @@ export default function Login() {
             </div>
           </div>
 
-          <div className="system-status-pill">
-            <span className="status-dot-animated" />
-            <span>JobOrder Credentials Connected & Synchronized</span>
+          <div className="system-status-pill" style={!credsSynced ? { borderColor: "rgba(245, 158, 11, 0.45)", background: "rgba(245, 158, 11, 0.12)", color: "#fcd34d" } : undefined}>
+            <span className="status-dot-animated" style={!credsSynced ? { background: "#f59e0b" } : undefined} />
+            <span>
+              {credsSynced
+                ? `JobOrderCredentials Synced (${credentials.length} users)`
+                : `Sheet Sync Offline (${credentials.length} cached users)`}
+            </span>
           </div>
         </div>
 
