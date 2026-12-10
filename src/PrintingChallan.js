@@ -517,6 +517,7 @@ const PrintingChallan = () => {
   const [brandFilter, setBrandFilter] = useState('ALL');
   const [garmentFilter, setGarmentFilter] = useState('ALL');
   const [styleFilter, setStyleFilter] = useState('ALL');
+  const [lotViewFilter, setLotViewFilter] = useState('PENDING');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [audioEnabled, setAudioEnabled] = useState(true);
@@ -1025,25 +1026,33 @@ const PrintingChallan = () => {
     return key ? String(row[key] ?? '').trim() : '';
   };
 
-  // Base active (non-completed) rows
-  const activeBaseRows = useMemo(() => {
-    return matchedRows.filter((row) => {
-      const materialStatus = getMaterialStatus(row);
-      const printingStatus = getembroiderystatus(row);
-      const pendingShades = getLotPendingShadesDisplay(row);
-      const pendingQty = getLotPendingQtyNumber(row);
-      const shadesStr = String(pendingShades || '').trim();
-      const hasPendingShade = shadesStr !== '' && shadesStr !== '—' && shadesStr !== '-';
+  const isLotFullyCompleted = (row) => {
+    const materialStatus = getMaterialStatus(row);
+    const printingStatus = getembroiderystatus(row);
+    const pendingShades = getLotPendingShadesDisplay(row);
+    const pendingQty = getLotPendingQtyNumber(row);
+    const shadesStr = String(pendingShades || '').trim();
+    const hasPendingShade = shadesStr !== '' && shadesStr !== '—' && shadesStr !== '-';
 
-      return !(
-        printingStatus === 'Complete Printing' &&
-        materialStatus === 'Material Received' &&
-        !hasPendingShade &&
-        pendingQty <= 0
-      );
-    });
+    return (
+      printingStatus === 'Complete Printing' &&
+      materialStatus === 'Material Received' &&
+      !hasPendingShade &&
+      pendingQty <= 0
+    );
+  };
+
+  const matchesLotView = (row) => {
+    if (lotViewFilter === 'ALL') return true;
+    const done = isLotFullyCompleted(row);
+    return lotViewFilter === 'COMPLETED' ? done : !done;
+  };
+
+  // Base rows scoped by Challan View (Pending by default, or Completed / All)
+  const activeBaseRows = useMemo(() => {
+    return matchedRows.filter((row) => matchesLotView(row));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchedRows, cuttingItemsByLot, generatedByLotTotal, generatedByLotShade, completeLotByLot]);
+  }, [matchedRows, lotViewFilter, cuttingItemsByLot, generatedByLotTotal, generatedByLotShade, completeLotByLot]);
 
   // Dynamic cascading filter options: each dropdown reflects the space of the other active filters
   const filterOptions = useMemo(() => {
@@ -1112,7 +1121,8 @@ const PrintingChallan = () => {
     fabricFilter !== 'ALL' ||
     brandFilter !== 'ALL' ||
     garmentFilter !== 'ALL' ||
-    styleFilter !== 'ALL';
+    styleFilter !== 'ALL' ||
+    lotViewFilter !== 'PENDING';
 
   const resetAllFilters = () => {
     setQuery('');
@@ -1123,6 +1133,7 @@ const PrintingChallan = () => {
     setBrandFilter('ALL');
     setGarmentFilter('ALL');
     setStyleFilter('ALL');
+    setLotViewFilter('PENDING');
   };
 
   useEffect(() => {
@@ -1183,22 +1194,8 @@ const PrintingChallan = () => {
         });
       }
 
-      // AUTO-FILTER: Hide lots where Material is Received, Printing is Complete, and no pending colour/qty
-      next = next.filter((row) => {
-        const materialStatus = getMaterialStatus(row);
-        const printingStatus = getembroiderystatus(row);
-        const pendingShades = getLotPendingShadesDisplay(row);
-        const pendingQty = getLotPendingQtyNumber(row);
-        const shadesStr = String(pendingShades || '').trim();
-        const hasPendingShade = shadesStr !== '' && shadesStr !== '—' && shadesStr !== '-';
-
-        return !(
-          printingStatus === 'Complete Printing' &&
-          materialStatus === 'Material Received' &&
-          !hasPendingShade &&
-          pendingQty <= 0
-        );
-      });
+      // Filter by Challan View: Pending Only (default), Completed Challans, or All
+      next = next.filter((row) => matchesLotView(row));
 
       setPage(1);
       setDisplayRows(next);
@@ -1215,6 +1212,7 @@ const PrintingChallan = () => {
     brandFilter,
     garmentFilter,
     styleFilter,
+    lotViewFilter,
     matchedRows,
     columns,
     visibleCols,
@@ -2594,6 +2592,20 @@ const PrintingChallan = () => {
                   <option value="ALL">All Status</option>
                   <option value="COMPLETED">Completed</option>
                   <option value="PENDING">Pending</option>
+                </select>
+              </div>
+
+              <div className="ec-filter-slot">
+                <span className="ec-filter-lbl">Challan View</span>
+                <select
+                  className={`select ${lotViewFilter !== 'PENDING' ? 'filter-active' : ''}`}
+                  value={lotViewFilter}
+                  onChange={(e) => setLotViewFilter(e.target.value)}
+                  title="Show Pending Challans (default), Completed Challans, or All"
+                >
+                  <option value="PENDING">Pending Only (Default)</option>
+                  <option value="COMPLETED">Completed Challans</option>
+                  <option value="ALL">All Challans</option>
                 </select>
               </div>
 
