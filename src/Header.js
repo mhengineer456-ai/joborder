@@ -21,14 +21,19 @@ export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  const navigationItems = [
-    { path: "/dashboard", name: "Dashboard", icon: FiLayout },
-    { path: "/sales-order", name: "Sales Order", icon: FiShoppingBag },
-    { path: "/all-order-details", name: "All Orders", icon: FiList },
-    { path: "/job-order-amendment", name: "Job Order Amendment", icon: FiEdit3 },
-    { path: "/embroidery-challan", name: "Embroidery Challan", icon: FiScissors },
-    { path: "/printing-challan", name: "Printing Challan", icon: FiPrinter },
-  ];
+  const isAdmin = String(user?.role || "").toLowerCase() === "admin";
+
+  const navigationItems = useMemo(() => {
+    const items = [
+      { path: "/dashboard", name: "Dashboard", icon: FiLayout },
+      { path: "/sales-order", name: "Sales Order", icon: FiShoppingBag },
+      { path: "/all-order-details", name: "All Orders", icon: FiList },
+      ...(isAdmin ? [{ path: "/job-order-amendment", name: "Job Order Amendment", icon: FiEdit3 }] : []),
+      { path: "/embroidery-challan", name: "Embroidery Challan", icon: FiScissors },
+      { path: "/printing-challan", name: "Printing Challan", icon: FiPrinter },
+    ];
+    return items;
+  }, [isAdmin]);
 
   const initials = useMemo(() => {
     if (!user?.username) return "";

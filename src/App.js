@@ -258,7 +258,7 @@ function AppContent() {
         <Route
           path="/job-order-amendment"
           element={
-            <RequireRole roles={["admin", "production", "sales"]}>
+            <RequireRole roles={["admin"]}>
               <JobOrderAmendment />
             </RequireRole>
           }

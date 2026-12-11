@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useCallback, lazy, Suspense } from
 import { useNavigate } from 'react-router-dom';
 import styled, { createGlobalStyle, keyframes } from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAuth } from './auth/AuthContext';
 
 // Lazy load icons
 const FiFileText = lazy(() => import('react-icons/fi').then(mod => ({ default: mod.FiFileText })));
@@ -148,8 +149,8 @@ const CARDS = [
   { id: 3, icon: 'FiGrid', title: 'All Orders', description: 'Complete order management system', path: '/all-order-details', category: 'Orders', priority: 'low', stats: '156 total', trend: '-3%' },
   { id: 7, icon: 'FiClipboard', title: 'Cutting Job Order', description: 'Create cutting job orders with precision', path: '/job-order-form', category: 'Cutting', priority: 'high', stats: '5 today', trend: '+8%' },
   { id: 8, icon: 'FiList', title: 'All Cutting Jobs', description: 'Manage all cutting orders efficiently', path: '/all-job-orders', category: 'Cutting', priority: 'medium', stats: '42 active', trend: '+2%' },
-  { id: 22, icon: 'FiEdit', title: 'Job Order Amendment', description: 'Modify cutting job orders with change tracking', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Audit' },
-  { id: 23, icon: 'FiEdit', title: 'Update JobOrder', description: 'Update existing cutting job order details', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Update' },
+  { id: 22, icon: 'FiEdit', title: 'Job Order Amendment', description: 'Modify cutting job orders with change tracking', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Audit', adminOnly: true },
+  { id: 23, icon: 'FiEdit', title: 'Update JobOrder', description: 'Update existing cutting job order details', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Update', adminOnly: true },
   { id: 9, icon: 'FiScissors', title: 'Embroidery Challan', description: 'Embroidery order management & issues', path: '/embroidery-challan', category: 'Embroidery', priority: 'medium', stats: '15 pending', trend: '-5%' },
   { id: 10, icon: 'FiPrinter', title: 'Printing Challan', description: 'Printing order tracking & gate passes', path: '/printing-challan', category: 'Printing', priority: 'high', stats: '8 today', trend: '+18%' },
   { id: 11, icon: 'FiScissors', title: 'Cutting Details', description: 'Cutting budget & consumption calculator', path: '/cutting-budget', category: 'Cutting', priority: 'low', stats: '3 entries', trend: '0%' },
@@ -255,6 +256,8 @@ const GlobalStyle = createGlobalStyle`
 
 const SalesDashboard = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = String(user?.role || '').toLowerCase() === 'admin';
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCancelPicker, setShowCancelPicker] = useState(false);
@@ -293,21 +296,26 @@ const SalesDashboard = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const visibleCards = useMemo(
+    () => CARDS.filter(c => !c.adminOnly || isAdmin),
+    [isAdmin]
+  );
+
   const categoryCounts = useMemo(() => {
-    const counts = { all: CARDS.length };
-    CARDS.forEach(card => {
+    const counts = { all: visibleCards.length };
+    visibleCards.forEach(card => {
       counts[card.category] = (counts[card.category] || 0) + 1;
     });
     return counts;
-  }, []);
+  }, [visibleCards]);
 
   const highPriorityCount = useMemo(
-    () => CARDS.filter(c => c.priority === 'critical' || c.priority === 'high').length,
-    []
+    () => visibleCards.filter(c => c.priority === 'critical' || c.priority === 'high').length,
+    [visibleCards]
   );
 
   const filteredCards = useMemo(() => {
-    let filtered = CARDS;
+    let filtered = visibleCards;
     if (activeCategory !== 'all') {
       filtered = filtered.filter(card => card.category === activeCategory);
     }
@@ -331,7 +339,7 @@ const SalesDashboard = () => {
       if (!aFav && bFav) return 1;
       return 0;
     });
-  }, [activeCategory, priorityFilter, searchQuery, favorites]);
+  }, [visibleCards, activeCategory, priorityFilter, searchQuery, favorites]);
 
   const handleCardClick = useCallback((card) => {
     if (card.id === 16) {
@@ -359,8 +367,8 @@ const SalesDashboard = () => {
   };
 
   const favoriteCardsData = useMemo(() => {
-    return CARDS.filter(c => favorites.includes(c.id));
-  }, [favorites]);
+    return visibleCards.filter(c => favorites.includes(c.id));
+  }, [visibleCards, favorites]);
 
   const resetAllFilters = () => {
     setActiveCategory('all');
@@ -704,7 +712,7 @@ const SalesDashboard = () => {
                 </BentoIconWrap>
                 <BentoTag $bg="#eff6ff" $color="#1d4ed8">Active Suite</BentoTag>
               </BentoKpiTop>
-              <BentoKpiValue>{CARDS.length}</BentoKpiValue>
+              <BentoKpiValue>{visibleCards.length}</BentoKpiValue>
               <BentoKpiLabel>Total Factory Modules</BentoKpiLabel>
               <DeptMiniBar>
                 {CATEGORIES.filter(c => c.id !== 'all').map(c => (
