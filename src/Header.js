@@ -31,6 +31,7 @@ export default function Header() {
       ...(isAdmin ? [{ path: "/job-order-amendment", name: "Job Order Amendment", icon: FiEdit3 }] : []),
       { path: "/embroidery-challan", name: "Embroidery Challan", icon: FiScissors },
       { path: "/printing-challan", name: "Printing Challan", icon: FiPrinter },
+      ...(isAdmin ? [{ path: "/admin", name: "Admin Panel", icon: FiShield }] : []),
     ];
     return items;
   }, [isAdmin]);

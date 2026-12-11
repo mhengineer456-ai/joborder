@@ -26,6 +26,7 @@ import JobOrderAllData from "./Details";
 
 import Login from "./Login";
 import Header from "./Header";
+import GlobalAnnouncementBar from "./components/GlobalAnnouncementBar";
 import { AuthProvider } from "./auth/AuthContext";
 import { RequireAuth, RequireRole } from "./auth/Guards";
 import PendingChallans from "./PendingChallan";
@@ -45,6 +46,7 @@ import Parta from "./Parta";
 // 👇 IMPORT YOUR NEW COMPONENT HERE
 import CutReadyLots from "./CutReadyLots";
 import JobOrderAmendment from "./JobOrderAmendment";
+import AdminPanel from "./AdminPanel";
 
 import UpdatePackingReport from "./UpdatePackingReport";
 
@@ -67,6 +69,7 @@ function AppContent() {
     return (
       <>
         <Header />
+      <GlobalAnnouncementBar />
         {showSplash && <SplashScreen onLoadingComplete={() => { setShowSplash(false); navigate("/dashboard"); }} />}
       </>
     );
@@ -75,6 +78,7 @@ function AppContent() {
   return (
     <>
       <Header />
+      <GlobalAnnouncementBar />
 
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -251,6 +255,15 @@ function AppContent() {
           element={
             <RequireRole roles={["admin", "production", "sales"]}>
               <JobOrders />
+            </RequireRole>
+          }
+        />
+
+        <Route
+          path="/admin"
+          element={
+            <RequireRole roles={["admin"]}>
+              <AdminPanel />
             </RequireRole>
           }
         />
