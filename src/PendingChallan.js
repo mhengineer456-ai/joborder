@@ -1010,25 +1010,523 @@ const PendingChallans = () => {
      RENDER
      =========================== */
 
+  const sharedStyles = `
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@600;700;800&family=JetBrains+Mono:wght@600;700&display=swap');
+
+    .pec-wrap {
+      width: 100%;
+      min-height: calc(100vh - 64px);
+      padding: 22px 28px 56px;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 100% 10%, rgba(99, 102, 241, 0.08) 0%, transparent 38%),
+        linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #0f172a;
+      box-sizing: border-box;
+    }
+    .pec-wrap * { box-sizing: border-box; }
+
+    @keyframes pecWaveSlide {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    @keyframes pecWaveReverse {
+      0% { transform: translateX(-50%); }
+      100% { transform: translateX(0); }
+    }
+    @keyframes pecSpin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes pecShimmer {
+      0% { background-position: -400px 0; }
+      100% { background-position: 400px 0; }
+    }
+
+    /* Wavy Hero */
+    .pec-hero {
+      position: relative;
+      overflow: hidden;
+      border-radius: 22px;
+      padding: 24px 26px 26px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f4c81 100%);
+      color: #ffffff;
+      box-shadow: 0 20px 44px -14px rgba(15, 23, 42, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      margin-bottom: 20px;
+    }
+    .pec-waves {
+      position: absolute;
+      inset: auto 0 -1px 0;
+      height: 54px;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .pec-wave {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 200%;
+      height: 100%;
+    }
+    .pec-wave-1 { animation: pecWaveSlide 16s linear infinite; }
+    .pec-wave-2 { animation: pecWaveReverse 22s linear infinite; }
+    .pec-wave-1 path { fill: rgba(56, 189, 248, 0.14); }
+    .pec-wave-2 path { fill: rgba(255, 255, 255, 0.08); }
+
+    .pec-hero-top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .pec-hero-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .pec-back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .pec-back-btn:hover {
+      background: rgba(255, 255, 255, 0.22);
+      transform: translateX(-2px);
+    }
+    .pec-hero-title {
+      margin: 0;
+      font-family: 'Outfit', sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+    .pec-hero-sub {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    .pec-kicker {
+      padding: 6px 14px;
+      border-radius: 9999px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      color: #bae6fd;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* Stats */
+    .pec-stats {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+    @media (max-width: 1024px) { .pec-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .pec-stats { grid-template-columns: 1fr; } }
+    .pec-stat {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 16px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .pec-stat-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #cbd5e1;
+    }
+    .pec-stat-num {
+      font-family: 'Outfit', sans-serif;
+      font-size: 26px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+    .pec-stat-pill {
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    /* Controls Bento Card */
+    .pec-controls {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: 0 10px 26px -10px rgba(15, 23, 42, 0.08);
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pec-controls-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .pec-search {
+      flex: 1;
+      min-width: 240px;
+      padding: 10px 14px;
+      border-radius: 11px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 13.5px;
+      font-weight: 600;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+    .pec-search:focus, .pec-input:focus, .pec-select:focus {
+      background: #ffffff;
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+    .pec-filters-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      align-items: center;
+    }
+    .pec-input, .pec-select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+    }
+    .pec-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+    .pec-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pec-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .pec-btn:hover:not(:disabled) {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+      transform: translateY(-1px);
+    }
+    .pec-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .pec-btn-primary {
+      background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(79, 70, 229, 0.28);
+    }
+    .pec-btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #4338ca, #0284c7);
+      box-shadow: 0 8px 20px rgba(79, 70, 229, 0.36);
+    }
+
+    /* Table Card */
+    .pec-table-card {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-radius: 18px;
+      box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.08);
+      overflow: hidden;
+    }
+    .pec-table-wrap {
+      overflow: auto;
+      max-height: clamp(440px, 68vh, 84vh);
+    }
+    table.pec-table {
+      width: 100%;
+      min-width: 1080px;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    table.pec-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+      color: #ffffff;
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 13px 16px;
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
+      white-space: nowrap;
+    }
+    table.pec-table thead th:last-child { border-right: none; }
+    table.pec-table tbody td {
+      padding: 13px 16px;
+      color: #1e293b;
+      border-bottom: 1px solid #e2e8f0;
+      border-right: 1px solid #e2e8f0;
+      vertical-align: top;
+    }
+    table.pec-table tbody td:last-child { border-right: none; }
+    table.pec-table tbody tr:nth-child(even) { background: #f8fafc; }
+    table.pec-table tbody tr:hover { background: #eef2ff; }
+    table.pec-table tbody.dense td { padding: 8px 12px; }
+
+    .pec-lot-pill {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #4338ca;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      padding: 3px 9px;
+      border-radius: 8px;
+    }
+    .pec-shade-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1.5px solid #c7d2fe;
+      background: #eef2ff;
+      color: #3730a3;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pec-shade-btn:hover {
+      background: #4f46e5;
+      border-color: #4f46e5;
+      color: #ffffff;
+    }
+    .pec-shade-drawer {
+      margin-top: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      background: #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    }
+    .pec-shade-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 11px;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .pec-shade-item:last-child { border-bottom: none; }
+    .pec-pending-pill {
+      display: inline-block;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      color: #b45309;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .pec-age-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    .pec-age-badge.overdue {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #dc2626;
+    }
+    .pec-shade-age {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #475569;
+    }
+    .pec-shade-age.overdue {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      color: #dc2626;
+    }
+
+    /* Loading & Empty States */
+    .pec-loader-card {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 28px 24px;
+      border-radius: 16px;
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      box-shadow: 0 10px 26px -8px rgba(15, 23, 42, 0.08);
+      margin-bottom: 16px;
+    }
+    .pec-spinner {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: 4px solid #e2e8f0;
+      border-top-color: #4f46e5;
+      border-right-color: #0ea5e9;
+      animation: pecSpin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    .pec-loader-title { font-size: 16px; font-weight: 800; color: #0f172a; }
+    .pec-loader-sub { font-size: 13px; color: #64748b; margin-top: 2px; }
+    .pec-skel-table {
+      background: #ffffff;
+      border: 1px solid #dbe4f0;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .pec-skel-row {
+      display: grid;
+      grid-template-columns: 0.9fr 1.2fr 1.2fr 1fr 1.3fr 0.9fr 0.9fr;
+      gap: 14px;
+      padding: 15px 18px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .pec-skel-row:last-child { border-bottom: none; }
+    .pec-skel-bar {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #f1f5f9 20%, #e2e8f0 50%, #f1f5f9 80%);
+      background-size: 400px 100%;
+      animation: pecShimmer 1.35s infinite linear;
+    }
+    .pec-empty {
+      padding: 56px 20px;
+      text-align: center;
+      color: #64748b;
+    }
+    .pec-empty .emoji { font-size: 38px; margin-bottom: 8px; }
+    .pec-empty h3 { margin: 0 0 6px; color: #0f172a; font-size: 18px; }
+    .pec-alert {
+      padding: 14px 18px;
+      border-radius: 14px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  `;
+
   if (loading) {
     return (
-      <div className="mh-ec">
-        <style>{`
-          .mh-ec{padding:28px 18px 60px; max-width:1800px; margin:0 auto}
-          .sk{padding:6px}
-          .sk-line{
-            height:38px; margin:8px 0; border-radius:10px;
-            background:
-              linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent) 0 0/200% 100%,
-              rgba(255,255,255,.04);
-            animation: sk 1.2s infinite;
-          }
-          @keyframes sk{to{background-position: -200% 0}}
-        `}</style>
-        <div className="sk">
-          <div className="sk-line" style={{ height: 44 }} />
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="sk-line" />
+      <div className="pec-wrap">
+        <style>{sharedStyles}</style>
+        <div className="pec-hero">
+          <div className="pec-waves" aria-hidden="true">
+            <svg className="pec-wave pec-wave-1" viewBox="0 0 1440 120" preserveAspectRatio="none">
+              <path d="M0,64 C240,110 480,10 720,58 C960,106 1200,20 1440,64 L1440,120 L0,120 Z" />
+            </svg>
+            <svg className="pec-wave pec-wave-2" viewBox="0 0 1440 120" preserveAspectRatio="none">
+              <path d="M0,78 C320,24 640,116 960,64 C1180,28 1320,86 1440,70 L1440,120 L0,120 Z" />
+            </svg>
+          </div>
+          <div className="pec-hero-top">
+            <div className="pec-hero-left">
+              <button className="pec-back-btn" onClick={() => window.history.back()} title="Back">← Back</button>
+              <div>
+                <h1 className="pec-hero-title">Pending Embroidery Challans</h1>
+                <p className="pec-hero-sub">Lots with pending challans to generate, including specific shades and quantities.</p>
+              </div>
+            </div>
+            <span className="pec-kicker">Embroidery Suite</span>
+          </div>
+        </div>
+
+        <div className="pec-loader-card" role="status" aria-live="polite">
+          <div className="pec-spinner" aria-hidden="true" />
+          <div>
+            <div className="pec-loader-title">Loading Pending Embroidery Challans…</div>
+            <div className="pec-loader-sub">Fetching Cutting, JobOrder, Index &amp; Challan records from Google Sheets</div>
+          </div>
+        </div>
+
+        <div className="pec-skel-table" aria-hidden="true">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="pec-skel-row">
+              <div className="pec-skel-bar" />
+              <div className="pec-skel-bar" />
+              <div className="pec-skel-bar" />
+              <div className="pec-skel-bar" />
+              <div className="pec-skel-bar" />
+              <div className="pec-skel-bar" />
+              <div className="pec-skel-bar" />
+            </div>
           ))}
         </div>
       </div>
@@ -1037,237 +1535,87 @@ const PendingChallans = () => {
 
   if (error) {
     return (
-      <div className="mh-ec">
-        <style>{`
-          .mh-ec{padding:28px 18px 60px; max-width:1800px; margin:0 auto}
-          .alert{
-            margin:12px 0 16px; padding:10px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.16);
-            background:linear-gradient(180deg, rgba(239,68,68,.16), rgba(239,68,68,.06));
-            color:red; box-shadow:var(--shadow-sm);
-          }
-        `}</style>
-        <div role="alert" className="alert">⚠️ {error}</div>
+      <div className="pec-wrap">
+        <style>{sharedStyles}</style>
+        <div role="alert" className="pec-alert">
+          <span>⚠️ {error}</span>
+          <button className="pec-btn" onClick={fetchAll}>⟳ Retry</button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mh-ec">
-      <style>{`
-        :root{
-          --bg: #0b1020; --bg-soft: #0f1630; --panel: #10172a; --panel-2: #111a35;
-          --ink: #e7ecf8; --ink-dim: #c7cbe0; --muted: #97a0b8; --brand: #5b9cff; --brand-2: #8b5bff;
-          --ok: #22c55e; --warn: #f59e0b; --danger: #ef4444; --ring: 0 0 0 2px rgba(91,156,255,.35);
-          --shadow-lg: 0 8px 30px rgba(0,0,0,.35); --shadow-md: 0 6px 20px rgba(0,0,0,.28); --shadow-sm: 0 2px 10px rgba(0,0,0,.25);
-          --radius: 14px; --radius-sm: 10px; --radius-xs: 8px; --border: 1px solid rgba(255,255,255,.08);
-          --glass: rgba(255,255,255,.06); --glass-2: rgba(255,255,255,.08); --gradient: linear-gradient(135deg,var(--brand),var(--brand-2));
-          --table-border: rgba(255,255,255,.22); --table-border-strong: rgba(255,255,255,.28);
-          color-scheme: dark; 
-        }
-        @media (prefers-color-scheme: light){
-          :root{
-            --bg:#f6f8ff; --bg-soft:#eef2ff; --panel:#ffffff; --panel-2:#fff;
-            --ink:#0f172a; --ink-dim:#334155; --muted:#6b7280;
-            --shadow-lg:0 12px 28px rgba(17,24,39,.12);
-            --shadow-md:0 8px 20px rgba(17,24,39,.10);
-            --shadow-sm:0 2px 10px rgba(17,24,39,.06);
-            --border:1px solid rgba(2,6,23,.08);
-            --glass: rgba(2,6,23,.04);
-            --glass-2: rgba(2,6,23,.06);
-            --table-border: rgba(2,6,23,.14);
-            --table-border-strong: rgba(2,6,23,.20);
-            color-scheme: light;  
-          }
-        }
+    <div className="pec-wrap">
+      <style>{sharedStyles}</style>
 
-        *{box-sizing:border-box}
-        html,body,#root{height:100%}
-        body{
-          margin:0; background:
-            radial-gradient(1800px 600px at 10% 0%, rgba(91,156,255,.18), transparent 60%),
-            radial-gradient(900px 500px at 90% 10%, rgba(139,91,255,.18), transparent 60%),
-            var(--bg);
-          color:var(--ink);
-          font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji','Segoe UI Emoji';
-          -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
-        }
+      {/* WAVY HERO */}
+      <div className="pec-hero">
+        <div className="pec-waves" aria-hidden="true">
+          <svg className="pec-wave pec-wave-1" viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path d="M0,64 C240,110 480,10 720,58 C960,106 1200,20 1440,64 L1440,120 L0,120 Z" />
+          </svg>
+          <svg className="pec-wave pec-wave-2" viewBox="0 0 1440 120" preserveAspectRatio="none">
+            <path d="M0,78 C320,24 640,116 960,64 C1180,28 1320,86 1440,70 L1440,120 L0,120 Z" />
+          </svg>
+        </div>
 
-        .mh-ec{padding:28px 18px 60px; max-width:1800px; margin:0 auto}
-
-        /* HERO */
-        .hero{
-          position:relative;
-          margin-bottom:16px;
-          border-radius: calc(var(--radius) + 6px);
-          padding:18px;
-          background: linear-gradient(180deg, var(--glass-2), transparent), var(--panel);
-          border:var(--border);
-          box-shadow: var(--shadow-lg);
-          overflow:hidden;
-          isolation:isolate;
-        }
-        .hero .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-        .title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-        .hero h1{margin:0;font-size:24px}
-        .hero p{margin:4px 0 0;color:var(--ink-dim)}
-        .kicker{font-weight:700;font-size:11px;letter-spacing:.6px;background:var(--gradient);-webkit-background-clip:text;color:transparent}
-
-        /* STATS GRID */
-        .stats{display:grid;gap:12px;margin-top:14px;grid-template-columns:repeat(4,minmax(0,1fr))}
-        @media(max-width:1100px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media(max-width:640px){.stats{grid-template-columns:1fr}}
-        .stat{background:linear-gradient(180deg,var(--glass),transparent),var(--panel-2);border:var(--border);padding:14px;border-radius:12px;display:flex;justify-content:space-between;align-items:center}
-        .stat .num{font-weight:800;font-size:22px}
-        .stat .lbl{color:var(--muted);font-size:12px}
-        .stat .pill{font-size:11px;padding:4px 8px;border-radius:999px;border:1px dashed var(--table-border)}
-
-        /* CARD / TOOLBAR */
-        .card{background: linear-gradient(180deg, rgba(255,255,255,.03), transparent), var(--panel); border:var(--border); border-radius:var(--radius); box-shadow:var(--shadow-md); padding:14px; display:flex; flex-direction:column; overflow:visible;}
-        .toolbar{display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:12px}
-        .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(180deg,var(--glass),transparent);border:var(--border);padding:8px;border-radius:12px}
-        .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-
-        /* INPUTS */
-        .input,.select{appearance:none;border:var(--border);color:var(--ink);background:linear-gradient(180deg,var(--glass),transparent);padding:8px 10px;border-radius:10px;min-width:140px}
-        .input[type="number"]{width:110px}
-        .search{min-width:220px;flex:1}
-
-        /* BUTTONS */
-        .btn{appearance:none;border:var(--border);color:var(--ink);background:linear-gradient(180deg,var(--glass),transparent);padding:8px 12px;border-radius:10px;cursor:pointer;transition:.18s ease;box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
-        .btn:hover{transform:translateY(-1px);background:linear-gradient(180deg,var(--glass-2),transparent)}
-        .btn:focus-visible{outline:0;box-shadow: var(--ring)}
-        .btn:disabled{opacity:.55;cursor:not-allowed}
-        .btn-primary{background:var(--gradient);border:1px solid transparent;color:#fff;box-shadow:0 6px 16px rgba(91,156,255,.35)}
-        .btn-ghost{background:transparent;border:1px dashed var(--table-border)}
-
-        /* TABLE */
-        .table-wrap{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;max-height:clamp(420px,68vh,86vh);border-radius:12px;border:var(--border);background: var(--panel-2);}
-        table.minw{width:100%;min-width:1100px;border-collapse:separate;border-spacing:0;background:var(--panel-2)}
-        thead th{position:sticky;top:0;z-index:5;background:linear-gradient(180deg, rgba(255,255,255,.04), transparent), var(--panel-2);text-align:left;font-size:12px;letter-spacing:.4px;color:var(--ink-dim);padding:12px 14px;border-bottom:1px solid var(--table-border-strong)}
-        tbody td{padding: 12px 14px; color:var(--ink); border-bottom:1px solid var(--table-border); border-right:1px solid var(--table-border); vertical-align:top; word-break: break-word;}
-        tbody td:last-child{border-right:none}
-        tbody tr{transition:.16s ease}
-        tbody tr:nth-child(even){background:rgba(255,255,255,.03)}
-        tbody tr:hover{background:rgba(255,255,255,.05)}
-
-        /* Misc */
-        .empty{padding:40px 12px;text-align:center;color:var(--muted)}
-        .empty .emoji{font-size:34px;margin-bottom:6px}
-        .pending-highlight{background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.35); padding: 4px 8px; border-radius: 6px; font-weight: 700; color: #f59e0b;}
-        .shade-item{display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid var(--table-border)}
-        .shade-item:last-child{border-bottom:none}
-        .shade-btn{display:inline-flex;align-items:center;gap:6px;margin-bottom:6px}
-        .dense td{padding:8px 10px !important}
-
-        /* Age chips */
-        .shade-age{font-size:11px;padding:2px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.18)}
-        .shade-age.overdue{background:rgba(239,68,68,.18); border-color:#ef4444; color:#ef4444}
-        .age-badge{display:inline-block;padding:4px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.18);font-weight:700}
-        .age-badge.overdue{background:rgba(239,68,68,.18);border-color:#ef4444;color:#ef4444}
-      `}</style>
-
-      {/* HERO */}
-      <div className="hero">
-        <div className="row">
-          <div>
-            <div className="title-row">
-              <button className="btn btn-ghost" onClick={() => window.history.back()} title="Back">← Back</button>
-              <h1>Pending Embroidery Challans</h1>
+        <div className="pec-hero-top">
+          <div className="pec-hero-left">
+            <button className="pec-back-btn" onClick={() => window.history.back()} title="Back">← Back</button>
+            <div>
+              <h1 className="pec-hero-title">Pending Embroidery Challans</h1>
+              <p className="pec-hero-sub">Lots with pending challans to generate, including specific shades and quantities.</p>
             </div>
-            <p>Lots with pending challans to generate, including specific shades and quantities.</p>
           </div>
-          <span className="kicker">Embroidery Suite</span>
+          <span className="pec-kicker">Embroidery Suite</span>
         </div>
 
         {/* Stats */}
-        <div className="stats">
-          <div className="stat">
+        <div className="pec-stats">
+          <div className="pec-stat">
             <div>
-              <div className="lbl">Pending Lots</div>
-              <div className="num">{numberFormatIN(stats.lots)}</div>
+              <div className="pec-stat-lbl">Pending Lots</div>
+              <div className="pec-stat-num">{numberFormatIN(stats.lots)}</div>
             </div>
-            <span className="pill">Lots</span>
+            <span className="pec-stat-pill">Lots</span>
           </div>
-          <div className="stat">
+          <div className="pec-stat">
             <div>
-              <div className="lbl">Pending Pieces</div>
-              <div className="num">{numberFormatIN(stats.totalPieces)}</div>
+              <div className="pec-stat-lbl">Pending Pieces</div>
+              <div className="pec-stat-num">{numberFormatIN(stats.totalPieces)}</div>
             </div>
-            <span className="pill">Qty</span>
+            <span className="pec-stat-pill">Qty</span>
           </div>
-          <div className="stat">
+          <div className="pec-stat">
             <div>
-              <div className="lbl">Parties</div>
-              <div className="num">{numberFormatIN(stats.parties)}</div>
+              <div className="pec-stat-lbl">Parties</div>
+              <div className="pec-stat-num">{numberFormatIN(stats.parties)}</div>
             </div>
-            <span className="pill">Unique</span>
+            <span className="pec-stat-pill">Unique</span>
           </div>
-          <div className="stat">
+          <div className="pec-stat">
             <div>
-              <div className="lbl">Shades</div>
-              <div className="num">{numberFormatIN(stats.shades)}</div>
+              <div className="pec-stat-lbl">Shades</div>
+              <div className="pec-stat-num">{numberFormatIN(stats.shades)}</div>
             </div>
-            <span className="pill">Lines</span>
+            <span className="pec-stat-pill">Lines</span>
           </div>
         </div>
       </div>
 
       {/* Filters + Actions */}
-      <section className="card" aria-label="Controls">
-        <div className="toolbar">
-          <div className="filters">
-            <input
-              className="input search"
-              placeholder="Search (Lot / Party / Style / Emb / Shade)"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select className="select" value={partyFilter} onChange={(e) => setPartyFilter(e.target.value)}>
-              <option value="">Party (All)</option>
-              {partyOptions.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-            <select className="select" value={styleFilter} onChange={(e) => setStyleFilter(e.target.value)}>
-              <option value="">Style (All)</option>
-              {styleOptions.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-            <select className="select" value={embFilter} onChange={(e) => setEmbFilter(e.target.value)}>
-              <option value="">Embroidery (All)</option>
-              {embOptions.map((e1) => (
-                <option key={e1} value={e1}>{e1}</option>
-              ))}
-            </select>
-            <input
-              className="input"
-              type="number"
-              placeholder="Min Pending"
-              value={minPending}
-              onChange={(e) => setMinPending(e.target.value)}
-            />
-            <input
-              className="input"
-              type="number"
-              placeholder="Max Pending"
-              value={maxPending}
-              onChange={(e) => setMaxPending(e.target.value)}
-            />
-            <select className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="lot">Sort: Lot (A→Z)</option>
-              <option value="pendingAsc">Sort: Pending (Low→High)</option>
-              <option value="pendingDesc">Sort: Pending (High→Low)</option>
-            </select>
-            <label className="switch" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input type="checkbox" checked={dense} onChange={(e) => setDense(e.target.checked)} />
-              <span>Dense rows</span>
-            </label>
-          </div>
-
-          <div className="actions">
+      <section className="pec-controls" aria-label="Controls">
+        <div className="pec-controls-top">
+          <input
+            className="pec-search"
+            placeholder="🔍 Search (Lot / Party / Style / Emb / Shade)..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <div className="pec-actions">
             <button
-              className="btn"
+              className="pec-btn"
               onClick={() => {
                 setSearch('');
                 setPartyFilter('');
@@ -1279,34 +1627,77 @@ const PendingChallans = () => {
                 setDense(false);
               }}
             >
-              Reset
+              ✕ Reset
             </button>
-            <button className="btn" onClick={fetchAll} title="Refresh">⟳ Refresh</button>
-            <button className="btn" onClick={() => exportToCSV(filteredData)}>Export CSV</button>
-            {/* <button className="btn" onClick={() => exportToXLSX(filteredData)}>Export Excel (.xlsx)</button> */}
-            <button className="btn btn-primary" onClick={() => exportToPDF(filteredData)}>Export PDF</button>
+            <button className="pec-btn" onClick={fetchAll} title="Refresh">⟳ Refresh</button>
+            <button className="pec-btn" onClick={() => exportToCSV(filteredData)}>⬇ Export CSV</button>
+            <button className="pec-btn pec-btn-primary" onClick={() => exportToPDF(filteredData)}>📄 Export PDF</button>
           </div>
+        </div>
+
+        <div className="pec-filters-row">
+          <select className="pec-select" value={partyFilter} onChange={(e) => setPartyFilter(e.target.value)}>
+            <option value="">Party (All)</option>
+            {partyOptions.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+          <select className="pec-select" value={styleFilter} onChange={(e) => setStyleFilter(e.target.value)}>
+            <option value="">Style (All)</option>
+            {styleOptions.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <select className="pec-select" value={embFilter} onChange={(e) => setEmbFilter(e.target.value)}>
+            <option value="">Embroidery (All)</option>
+            {embOptions.map((e1) => (
+              <option key={e1} value={e1}>{e1}</option>
+            ))}
+          </select>
+          <input
+            className="pec-input"
+            type="number"
+            placeholder="Min Pending"
+            value={minPending}
+            onChange={(e) => setMinPending(e.target.value)}
+          />
+          <input
+            className="pec-input"
+            type="number"
+            placeholder="Max Pending"
+            value={maxPending}
+            onChange={(e) => setMaxPending(e.target.value)}
+          />
+          <select className="pec-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            <option value="lot">Sort: Lot (A→Z)</option>
+            <option value="pendingAsc">Sort: Pending (Low→High)</option>
+            <option value="pendingDesc">Sort: Pending (High→Low)</option>
+          </select>
+          <label className="pec-switch">
+            <input type="checkbox" checked={dense} onChange={(e) => setDense(e.target.checked)} />
+            <span>Dense rows</span>
+          </label>
         </div>
       </section>
 
       {/* Results */}
-      <section className="card" aria-label="Pending Challans">
+      <section className="pec-table-card" aria-label="Pending Challans">
         {filteredData.length === 0 ? (
-          <div className="empty">
+          <div className="pec-empty">
             <div className="emoji">🧹</div>
             <h3>No results</h3>
             <p>Try adjusting the filters or refreshing the data.</p>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table className="minw">
+          <div className="pec-table-wrap">
+            <table className="pec-table">
               <thead>
                 <tr>
                   <th>Lot Number</th>
                   <th>Party</th>
                   <th>Style</th>
                   <th>Embroidery</th>
-                  <th>Pending Shades & Quantities</th>
+                  <th>Pending Shades &amp; Quantities</th>
                   <th>Total Pending</th>
                   <th>Pending Age (hrs)</th>
                 </tr>
@@ -1321,15 +1712,14 @@ const PendingChallans = () => {
                   return (
                     <tr key={challan.lot + '_' + i}>
                       <td data-label="Lot Number">
-                        <strong>{challan.lot}</strong>
+                        <span className="pec-lot-pill">{challan.lot}</span>
                       </td>
-                      <td data-label="Party">{challan.party}</td>
+                      <td data-label="Party" style={{ fontWeight: 600 }}>{challan.party}</td>
                       <td data-label="Style">{challan.style}</td>
                       <td data-label="Embroidery">{challan.emb}</td>
                       <td data-label="Pending Shades & Quantities">
-                        {/* View shades toggle */}
                         <button
-                          className="btn shade-btn"
+                          className="pec-shade-btn"
                           aria-expanded={isOpen}
                           aria-controls={`shades-${challan.lot}`}
                           onClick={() =>
@@ -1341,30 +1731,21 @@ const PendingChallans = () => {
                             })
                           }
                         >
-                          {isOpen ? 'Hide shades' : 'View shades'}
+                          {isOpen ? `▲ Hide shades (${challan.pendingItems.length})` : `▼ View shades (${challan.pendingItems.length})`}
                         </button>
 
                         {isOpen && (
-                          <div
-                            id={`shades-${challan.lot}`}
-                            style={{
-                              marginTop: 8,
-                              maxHeight: 220,
-                              overflowY: 'auto',
-                              border: '1px dashed var(--table-border)',
-                              borderRadius: 8,
-                            }}
-                          >
+                          <div id={`shades-${challan.lot}`} className="pec-shade-drawer">
                             {challan.pendingItems.map((item, idx) => {
                               const shOverdue = item.ageHours != null && item.ageHours >= OVERDUE_HOURS;
                               return (
-                                <div key={idx} className="shade-item" title={item.savedAt ? item.savedAt.toString() : ''}>
+                                <div key={idx} className="pec-shade-item" title={item.savedAt ? item.savedAt.toString() : ''}>
                                   <span>{item.shade}</span>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                    <span className={`shade-age ${shOverdue ? 'overdue' : ''}`}>
+                                    <span className={`pec-shade-age ${shOverdue ? 'overdue' : ''}`}>
                                       {item.ageHours != null ? `${item.ageHours} h` : '—'}
                                     </span>
-                                    <span>{numberFormatIN(item.qty)}</span>
+                                    <strong>{numberFormatIN(item.qty)}</strong>
                                   </div>
                                 </div>
                               );
@@ -1373,10 +1754,10 @@ const PendingChallans = () => {
                         )}
                       </td>
                       <td data-label="Total Pending">
-                        <span className="pending-highlight">{numberFormatIN(challan.totalPending)}</span>
+                        <span className="pec-pending-pill">{numberFormatIN(challan.totalPending)}</span>
                       </td>
                       <td data-label="Pending Age (hrs)">
-                        <span className={`age-badge ${isOverdue ? 'overdue' : ''}`}>
+                        <span className={`pec-age-badge ${isOverdue ? 'overdue' : ''}`}>
                           {ageHrs != null ? `${ageHrs} h` : '—'}
                         </span>
                       </td>

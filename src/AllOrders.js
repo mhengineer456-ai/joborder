@@ -841,42 +841,84 @@ const loadImageAsBase64 = async (url) => {
 
         .orders-dashboard-container {
           min-height: 100vh;
-          background: #f8fafc;
+          background:
+            radial-gradient(circle at 0% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 40%),
+            radial-gradient(circle at 100% 10%, rgba(99, 102, 241, 0.08) 0%, transparent 38%),
+            linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
           position: relative;
         }
 
-        /* Header Styles */
+        @keyframes aoWaveSlide {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
+        }
+        @keyframes aoWaveReverse {
+          0% { transform: translateX(-50%); }
+          100% { transform: translateX(0); }
+        }
+        @keyframes aoShimmer {
+          0% { background-position: -400px 0; }
+          100% { background-position: 400px 0; }
+        }
+
+        /* Wavy Hero Header Styles */
         .dashboard-header {
-          background: white;
-          padding: 1rem 2rem;
-          border-bottom: 1px solid #e2e8f0;
+          position: relative;
+          overflow: hidden;
+          background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f4c81 100%);
+          margin: 18px 2rem 0;
+          padding: 1.5rem 1.75rem 2rem;
+          border-radius: 22px;
+          border: 1px solid rgba(148, 163, 184, 0.22);
           display: flex;
           justify-content: space-between;
           align-items: center;
           flex-wrap: wrap;
           gap: 1rem;
-          position: sticky;
-          top: 0;
-          z-index: 10;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+          box-shadow: 0 20px 44px -14px rgba(15, 23, 42, 0.45);
+        }
+
+        .ao-hero-waves {
+          position: absolute;
+          inset: auto 0 -1px 0;
+          height: 50px;
+          pointer-events: none;
+          overflow: hidden;
+        }
+        .ao-wave {
+          position: absolute;
+          bottom: 0;
+          left: 0;
+          width: 200%;
+          height: 100%;
+        }
+        .ao-wave-1 { animation: aoWaveSlide 16s linear infinite; }
+        .ao-wave-2 { animation: aoWaveReverse 22s linear infinite; }
+        .ao-wave-1 path { fill: rgba(56, 189, 248, 0.14); }
+        .ao-wave-2 path { fill: rgba(255, 255, 255, 0.08); }
+
+        .dashboard-header > *:not(.ao-hero-waves) {
+          position: relative;
+          z-index: 2;
         }
 
         .back-button {
           display: flex;
           align-items: center;
           gap: 0.5rem;
-          padding: 0.5rem 1rem;
-          background: #f1f5f9;
-          border: none;
-          border-radius: 0.5rem;
-          color: #334155;
-          font-weight: 500;
+          padding: 0.55rem 1rem;
+          background: rgba(255, 255, 255, 0.12);
+          backdrop-filter: blur(8px);
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          border-radius: 0.75rem;
+          color: #ffffff;
+          font-weight: 600;
           cursor: pointer;
           transition: all 0.2s;
         }
 
         .back-button:hover {
-          background: #e2e8f0;
+          background: rgba(255, 255, 255, 0.22);
           transform: translateX(-2px);
         }
 
@@ -884,67 +926,71 @@ const loadImageAsBase64 = async (url) => {
           display: flex;
           align-items: center;
           gap: 0.75rem;
-          font-size: 1.5rem;
-          font-weight: 700;
-          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          background-clip: text;
+          font-size: 1.55rem;
+          font-weight: 800;
+          color: #ffffff;
+          letter-spacing: -0.02em;
         }
 
         .date-badge {
           display: flex;
           align-items: center;
-          gap: 0.75rem;
-          background: #f1f5f9;
-          padding: 0.5rem 1rem;
-          border-radius: 0.5rem;
-          color: #475569;
-          font-size: 0.875rem;
+          flex-wrap: wrap;
+          gap: 0.65rem;
+          background: rgba(255, 255, 255, 0.1);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          padding: 0.5rem 0.9rem;
+          border-radius: 0.85rem;
+          color: #e2e8f0;
+          font-size: 0.84rem;
         }
 
         .pdf-button {
-          padding: 0.5rem 1rem;
+          padding: 0.5rem 0.95rem;
           border: none;
-          border-radius: 0.5rem;
+          border-radius: 0.6rem;
           cursor: pointer;
-          font-weight: 500;
+          font-weight: 600;
           transition: all 0.2s;
-          background: #3b82f6;
+          background: linear-gradient(135deg, #4f46e5, #0ea5e9);
           color: white;
+          box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
         }
 
         .pdf-button:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+          transform: translateY(-1px);
+          box-shadow: 0 6px 14px rgba(15, 23, 42, 0.28);
         }
 
         /* Stats Container */
         .stats-container {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
           gap: 1rem;
-          padding: 1.5rem 2rem;
-          background: #f8fafc;
+          padding: 1.25rem 2rem;
+          background: transparent;
         }
 
         .stat-card {
           background: white;
-          border-radius: 1rem;
-          padding: 1.25rem;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-          transition: all 0.3s;
-          border-left: 4px solid #3b82f6;
+          border-radius: 1.1rem;
+          padding: 1.2rem 1.25rem;
+          border: 1px solid #dbe4f0;
+          border-top: 4px solid #3b82f6;
+          border-left: none;
+          box-shadow: 0 8px 22px -8px rgba(15, 23, 42, 0.08);
+          transition: all 0.25s;
         }
 
         .stat-card:hover {
           transform: translateY(-2px);
-          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+          box-shadow: 0 14px 28px -10px rgba(15, 23, 42, 0.12);
         }
 
-        .stat-card.green { border-left-color: #10b981; }
-        .stat-card.purple { border-left-color: #8b5cf6; }
-        .stat-card.orange { border-left-color: #f59e0b; }
+        .stat-card.green { border-top-color: #10b981; }
+        .stat-card.purple { border-top-color: #8b5cf6; }
+        .stat-card.orange { border-top-color: #f59e0b; }
 
         .stat-content {
           display: flex;
@@ -985,35 +1031,36 @@ const loadImageAsBase64 = async (url) => {
         /* Filters Card */
         .filters-card {
           background: white;
-          margin: 0 2rem 1.5rem 2rem;
-          border-radius: 1rem;
-          padding: 1.5rem;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+          margin: 0 2rem 1.25rem 2rem;
+          border-radius: 1.1rem;
+          padding: 1.25rem 1.5rem;
+          border: 1px solid #dbe4f0;
+          box-shadow: 0 10px 26px -10px rgba(15, 23, 42, 0.08);
         }
 
         .filters-header {
           display: flex;
           justify-content: space-between;
           align-items: center;
-          margin-bottom: 1.5rem;
+          margin-bottom: 1rem;
         }
 
         .filters-title {
           display: flex;
           align-items: center;
           gap: 0.5rem;
-          font-size: 1.125rem;
-          font-weight: 600;
-          color: #1e293b;
+          font-size: 1.05rem;
+          font-weight: 700;
+          color: #0f172a;
         }
 
         .clear-button {
-          padding: 0.5rem 1rem;
-          background: #f1f5f9;
-          border: none;
-          border-radius: 0.5rem;
-          color: #ef4444;
-          font-weight: 500;
+          padding: 0.45rem 0.9rem;
+          background: #fef2f2;
+          border: 1px solid #fecaca;
+          border-radius: 0.55rem;
+          color: #dc2626;
+          font-weight: 600;
           cursor: pointer;
           transition: all 0.2s;
         }
@@ -1024,8 +1071,8 @@ const loadImageAsBase64 = async (url) => {
 
         .filters-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-          gap: 1rem;
+          grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+          gap: 0.85rem;
         }
 
         .filter-group {
@@ -1060,17 +1107,19 @@ const loadImageAsBase64 = async (url) => {
         .table-container {
           margin: 0 2rem 2rem 2rem;
           background: white;
-          border-radius: 1rem;
+          border-radius: 1.1rem;
+          border: 1px solid #dbe4f0;
           overflow: hidden;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+          box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.08);
         }
 
         .count-display {
-          padding: 1rem 1.5rem;
+          padding: 0.9rem 1.5rem;
           background: #f8fafc;
           border-bottom: 1px solid #e2e8f0;
-          color: #475569;
+          color: #334155;
           font-size: 0.875rem;
+          font-weight: 600;
         }
 
         .table-scroll-container {
@@ -1083,37 +1132,40 @@ const loadImageAsBase64 = async (url) => {
         }
 
         .table-header {
-          background: #f1f5f9;
+          background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
         }
 
         .table-header-cell {
-          padding: 0.75rem 1rem;
+          padding: 0.85rem 1rem;
           text-align: left;
-          font-weight: 600;
-          color: #1e293b;
-          border-bottom: 2px solid #e2e8f0;
-          font-size: 0.75rem;
+          font-weight: 700;
+          color: #ffffff;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+          border-right: 1px solid rgba(255, 255, 255, 0.12);
+          font-size: 0.72rem;
           text-transform: uppercase;
           letter-spacing: 0.05em;
+          white-space: nowrap;
         }
 
         .table-row {
-          border-bottom: 1px solid #f1f5f9;
-          transition: background 0.2s;
+          border-bottom: 1px solid #e2e8f0;
+          transition: background 0.15s;
         }
 
         .table-row:hover {
-          background: #f8fafc;
+          background: #eef2ff;
         }
 
         .table-row.alt {
-          background: #fafafa;
+          background: #f8fafc;
         }
 
         .table-cell {
           padding: 0.75rem 1rem;
-          color: #334155;
-          font-size: 0.875rem;
+          color: #1e293b;
+          font-size: 0.86rem;
+          border-right: 1px solid #e2e8f0;
         }
 
         .remarks-scroll {
@@ -1327,18 +1379,45 @@ const loadImageAsBase64 = async (url) => {
         /* Loading Spinner */
         .loading-spinner {
           display: flex;
+          flex-direction: column;
           justify-content: center;
           align-items: center;
-          padding: 3rem;
+          gap: 14px;
+          padding: 2.5rem 1.5rem;
         }
 
         .spinner {
-          width: 40px;
-          height: 40px;
+          width: 44px;
+          height: 44px;
           border: 4px solid #e2e8f0;
-          border-top-color: #3b82f6;
+          border-top-color: #4f46e5;
+          border-right-color: #0ea5e9;
           border-radius: 50%;
-          animation: spin 1s linear infinite;
+          animation: spin 0.85s linear infinite;
+        }
+        .ao-loader-text {
+          font-size: 0.95rem;
+          font-weight: 700;
+          color: #0f172a;
+        }
+        .ao-loader-sub {
+          font-size: 0.8rem;
+          color: #64748b;
+        }
+        .ao-skel-rows {
+          width: 100%;
+          max-width: 980px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          margin-top: 6px;
+        }
+        .ao-skel-bar {
+          height: 14px;
+          border-radius: 6px;
+          background: linear-gradient(90deg, #f1f5f9 20%, #e2e8f0 50%, #f1f5f9 80%);
+          background-size: 400px 100%;
+          animation: aoShimmer 1.35s infinite linear;
         }
 
         @keyframes spin {
@@ -1401,6 +1480,14 @@ const loadImageAsBase64 = async (url) => {
 
       <div className="orders-wrapper">
         <div className="dashboard-header">
+          <div className="ao-hero-waves" aria-hidden="true">
+            <svg className="ao-wave ao-wave-1" viewBox="0 0 1440 120" preserveAspectRatio="none">
+              <path d="M0,64 C240,110 480,10 720,58 C960,106 1200,20 1440,64 L1440,120 L0,120 Z" />
+            </svg>
+            <svg className="ao-wave ao-wave-2" viewBox="0 0 1440 120" preserveAspectRatio="none">
+              <path d="M0,78 C320,24 640,116 960,64 C1180,28 1320,86 1440,70 L1440,120 L0,120 Z" />
+            </svg>
+          </div>
           <button
             onClick={() => {
               const idx = window.history.state?.idx ?? 0;
@@ -1602,8 +1689,15 @@ const loadImageAsBase64 = async (url) => {
 
         <div className="table-container">
           {loading && (
-            <div className="loading-spinner">
+            <div className="loading-spinner" role="status" aria-live="polite">
               <div className="spinner"></div>
+              <div className="ao-loader-text">Loading Orders Dashboard…</div>
+              <div className="ao-loader-sub">Fetching live sales orders &amp; lot mappings</div>
+              <div className="ao-skel-rows" aria-hidden="true">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div key={idx} className="ao-skel-bar" />
+                ))}
+              </div>
             </div>
           )}
 
