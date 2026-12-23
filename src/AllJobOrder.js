@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { BACKEND_API_URL } from "./config/api";
 
 /** ====== set these ====== */
 const API_KEY = "AIzaSyAomDFBkOySlIxKWSKGHe6ATv9gvaBr7uk";
@@ -167,6 +168,9 @@ function normalizePriority(v) {
     return ""; // Return empty string - will show as "—" in the UI
   }
 
+  // Check for Super Urgent Lot
+  if (s.includes("SUPER")) return "SUPER URGENT LOT";
+
   // Check for regular priorities
   if (s.startsWith("H")) return "HIGH";
   if (s.startsWith("M")) return "MEDIUM";
@@ -176,6 +180,7 @@ function normalizePriority(v) {
 }
 function priorityClass(level) {
   switch (level) {
+    case "SUPER URGENT LOT": return "jox-prio jox-prio--urgent";
     case "HIGH": return "jox-prio jox-prio--high";
     case "MEDIUM": return "jox-prio jox-prio--med";
     case "LOW": return "jox-prio jox-prio--low";
@@ -543,8 +548,260 @@ function inRange(value, start, end) {
   return true;
 }
 
+/* ========== Searchable Dropdown Component ========== */
+function SearchableSelect({
+  value = "",
+  onChange,
+  options = [],
+  placeholder = "Select...",
+  searchPlaceholder = "Search...",
+  allowCustom = true,
+  width = "100%",
+  fontWeight = 600,
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 240, openUp: false });
+  const wrapRef = useRef(null);
+  const menuRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const normalizedOpts = useMemo(() => {
+    return (options || []).map((opt) =>
+      typeof opt === "string" ? { label: opt, sublabel: "" } : { label: String(opt.label || ""), sublabel: String(opt.sublabel || "") }
+    );
+  }, [options]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return normalizedOpts;
+    return normalizedOpts.filter(
+      (o) => o.label.toLowerCase().includes(q) || o.sublabel.toLowerCase().includes(q)
+    );
+  }, [normalizedOpts, search]);
+
+  const updatePosition = () => {
+    if (!wrapRef.current) return;
+    const rect = wrapRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < 260 && rect.top > 260;
+    setMenuPos({
+      top: openUp ? rect.top - 4 : rect.bottom + 4,
+      left: Math.min(rect.left, window.innerWidth - Math.max(rect.width, 250) - 12),
+      width: Math.max(rect.width, 250),
+      openUp,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    setTimeout(() => inputRef.current?.focus(), 20);
+    const onDocClick = (e) => {
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(e.target) &&
+        (!menuRef.current || !menuRef.current.contains(e.target))
+      ) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [open]);
+
+  const upperSearch = search.trim().toUpperCase();
+  const hasExact = normalizedOpts.some((o) => o.label.toUpperCase() === upperSearch);
+
+  return (
+    <div ref={wrapRef} style={{ position: "relative", width }}>
+      <button
+        type="button"
+        onClick={() => {
+          setSearch("");
+          setOpen((o) => !o);
+        }}
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "6px",
+          padding: "6px 9px",
+          borderRadius: "8px",
+          border: open ? "1.5px solid #2563eb" : "1px solid #cbd5e1",
+          background: "#ffffff",
+          color: value ? "#0f172a" : "#94a3b8",
+          fontWeight: value ? fontWeight : 500,
+          fontSize: "0.82rem",
+          cursor: "pointer",
+          textAlign: "left",
+          boxShadow: open ? "0 0 0 3px rgba(37, 99, 235, 0.14)" : "none",
+          minHeight: "33px",
+        }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>
+          {value || placeholder}
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
+          {value && (
+            <span
+              role="button"
+              tabIndex={-1}
+              title="Clear"
+              onClick={(e) => {
+                e.stopPropagation();
+                onChange("");
+              }}
+              style={{ color: "#94a3b8", fontSize: "0.85rem", lineHeight: 1, padding: "0 2px" }}
+            >
+              ×
+            </span>
+          )}
+          <span style={{ color: "#64748b", fontSize: "0.68rem" }}>▼</span>
+        </span>
+      </button>
+
+      {open && (
+        <div
+          ref={menuRef}
+          style={{
+            position: "fixed",
+            top: menuPos.openUp ? "auto" : `${menuPos.top}px`,
+            bottom: menuPos.openUp ? `${window.innerHeight - menuPos.top}px` : "auto",
+            left: `${Math.max(8, menuPos.left)}px`,
+            width: `${menuPos.width}px`,
+            zIndex: 99999,
+            background: "#ffffff",
+            border: "1px solid #cbd5e1",
+            borderRadius: "12px",
+            boxShadow: "0 16px 40px rgba(15, 23, 42, 0.22)",
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+          }}
+        >
+          <div style={{ padding: "8px", borderBottom: "1px solid #e2e8f0", background: "#f8fafc" }}>
+            <input
+              ref={inputRef}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value.toUpperCase())}
+              placeholder={searchPlaceholder}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                padding: "7px 10px",
+                borderRadius: "8px",
+                border: "1px solid #cbd5e1",
+                fontSize: "0.82rem",
+                fontWeight: 600,
+                outline: "none",
+                color: "#0f172a",
+              }}
+            />
+          </div>
+
+          <div style={{ maxHeight: "230px", overflowY: "auto", padding: "4px" }}>
+            {filtered.length === 0 && !allowCustom && (
+              <div style={{ padding: "10px 12px", fontSize: "0.8rem", color: "#94a3b8", textAlign: "center" }}>
+                No matches found
+              </div>
+            )}
+            {filtered.map((opt, idx) => {
+              const isSelected = String(value || "").toUpperCase() === opt.label.toUpperCase();
+
+          return (
+                <button
+                  key={`${opt.label}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    onChange(opt.label.toUpperCase());
+                    setOpen(false);
+                  }}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                    padding: "7px 10px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: isSelected ? "#eff6ff" : "transparent",
+                    color: isSelected ? "#1d4ed8" : "#0f172a",
+                    fontSize: "0.81rem",
+                    fontWeight: isSelected ? 800 : 600,
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {opt.label}
+                  </span>
+                  {opt.sublabel && (
+                    <span
+                      style={{
+                        fontSize: "0.66rem",
+                        fontWeight: 800,
+                        padding: "2px 6px",
+                        borderRadius: "999px",
+                        background: "#f1f5f9",
+                        color: "#475569",
+                        border: "1px solid #e2e8f0",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {opt.sublabel}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            {allowCustom && upperSearch && !hasExact && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(upperSearch);
+                  setOpen(false);
+                }}
+                style={{
+                  width: "100%",
+                  padding: "8px 10px",
+                  marginTop: "2px",
+                  borderRadius: "8px",
+                  border: "1px dashed #93c5fd",
+                  background: "#eff6ff",
+                  color: "#1d4ed8",
+                  fontSize: "0.8rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                + Use "{upperSearch}"
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ========== Main Component (lighter PDF) ========== */
-const JobOrders = () => {
+const JobOrders = ({ ambulanceOnly = false } = {}) => {
   const navigate = useNavigate();
 
   const [rows, setRows] = useState([]);
@@ -580,6 +837,27 @@ const JobOrders = () => {
   const [fDS, setFDS] = useState("");
   const [fSubmittedBy, setFSubmittedBy] = useState("");
   const [pdfBatchBusy, setPdfBatchBusy] = useState(null);
+  const [timelineBusyId, setTimelineBusyId] = useState(null);
+  const [accessoryOptions, setAccessoryOptions] = useState([]);
+  const [supervisorOptions, setSupervisorOptions] = useState([]);
+  const [departmentOptions, setDepartmentOptions] = useState([]);
+  const [savedTimelinesByLot, setSavedTimelinesByLot] = useState({});
+  const [timelineModal, setTimelineModal] = useState({
+    open: false,
+    existingId: null,
+    row: null,
+    lotType: "TYPE 1 — URGENT FROM BEGINNING",
+    filledBy: "Deepak Ji & Pintu",
+    primaryFollowUp: "Deepak Ji",
+    supportFollowUp: "Pintu",
+    approvalBy: "Mohit Sir",
+    approvalStatus: "Pending Mohit Sir Sign",
+    remarks: "",
+    stages: [],
+    accessoryOrderSupervisor: "",
+    accessorySupervisor: "Pooja",
+    accessories: [],
+  });
   const [fPriority, setFPriority] = useState("");
   const [fTapeLace, setFTapeLace] = useState("");
   const [fBottomType, setFBottomType] = useState("");
@@ -689,6 +967,1102 @@ const JobOrders = () => {
   // Fetch only Lot Numbers from the tracking sheet
   // Fetch only Lot Numbers from the tracking sheet
   // Fetch successfully generated lots from the tracking sheet
+  const fetchAccessoryOptions = async () => {
+    const candidates =
+      typeof window !== "undefined" && window.location.hostname === "localhost"
+        ? ["http://localhost:5002/api/timeline/accessories", "http://localhost:5000/api/timeline/accessories", `${BACKEND_API_URL}/timeline/accessories`]
+        : [`${BACKEND_API_URL}/timeline/accessories`];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.ok && Array.isArray(json.data)) {
+            setAccessoryOptions(json.data);
+            return;
+          }
+        }
+      } catch {
+        // try next
+      }
+    }
+  };
+
+  const fetchSavedTimelines = async () => {
+    const candidates =
+      typeof window !== "undefined" && window.location.hostname === "localhost"
+        ? ["http://localhost:5002/api/timeline/list", "http://localhost:5000/api/timeline/list", `${BACKEND_API_URL}/timeline/list`]
+        : [`${BACKEND_API_URL}/timeline/list`];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.ok && Array.isArray(json.data)) {
+            const byLot = {};
+            json.data.forEach((item) => {
+              const k = String(item.lot_number || "").trim();
+              if (k && !byLot[k]) byLot[k] = item;
+            });
+            setSavedTimelinesByLot(byLot);
+            return;
+          }
+        }
+      } catch {
+        // try next
+      }
+    }
+  };
+
+  const downloadSavedTimelinePdf = async (savedRecord) => {
+    if (!savedRecord?.id) return;
+    const candidates =
+      typeof window !== "undefined" && window.location.hostname === "localhost"
+        ? [
+            `http://localhost:5002/api/timeline/pdf/${savedRecord.id}`,
+            `http://localhost:5000/api/timeline/pdf/${savedRecord.id}`,
+            `${BACKEND_API_URL}/timeline/pdf/${savedRecord.id}`,
+          ]
+        : [`${BACKEND_API_URL}/timeline/pdf/${savedRecord.id}`];
+
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = savedRecord.pdf_filename || `TimelineReport_${savedRecord.lot_number || savedRecord.id}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+          return;
+        }
+      } catch {
+        // try next
+      }
+    }
+    alert("Could not download saved Timeline PDF. Please check backend connection.");
+  };
+
+  const fetchSupervisorOptions = async () => {
+    try {
+      const sheetId = "1iBDfsxA9XEC9nhQE-ALBYlyGRZWOaCYvWsnGfYYbr1I";
+      const range = encodeURIComponent("StitchingSupervisors!A1:G");
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?key=${API_KEY}`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const json = await res.json();
+      const vals = json.values || [];
+      if (vals.length < 2) return;
+      const hdrs = vals[0].map((h) => String(h || "").trim().toLowerCase());
+      const nameIdx = hdrs.indexOf("name") !== -1 ? hdrs.indexOf("name") : 3;
+      const deptIdx = hdrs.indexOf("department") !== -1 ? hdrs.indexOf("department") : 4;
+      const seenNames = new Set();
+      const seenDepts = new Set();
+      const supItems = [];
+      const depts = [];
+      for (let i = 1; i < vals.length; i++) {
+        const rawName = String(vals[i]?.[nameIdx] || "").trim().toUpperCase();
+        const rawDept = String(vals[i]?.[deptIdx] || "").trim().toUpperCase();
+        if (rawDept && !seenDepts.has(rawDept)) {
+          seenDepts.add(rawDept);
+          depts.push(rawDept);
+        }
+        const pairKey = `${rawName}:::${rawDept}`;
+        if (rawName && !seenNames.has(pairKey)) {
+          seenNames.add(pairKey);
+          supItems.push({ label: rawName, sublabel: rawDept });
+        }
+      }
+      if (supItems.length > 0) {
+        setSupervisorOptions(supItems);
+      }
+      if (depts.length > 0) {
+        setDepartmentOptions(depts);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch supervisor names:", err);
+    }
+  };
+
+  useEffect(() => {
+    if (ambulanceOnly) {
+      fetchAccessoryOptions();
+      fetchSupervisorOptions();
+      fetchSavedTimelines();
+    }
+  }, [ambulanceOnly]);
+
+  const openTimelineModal = (row, savedRecord = null) => {
+    if (accessoryOptions.length === 0) {
+      fetchAccessoryOptions();
+    }
+    if (supervisorOptions.length === 0) {
+      fetchSupervisorOptions();
+    }
+    if (savedRecord) {
+      let parsedStages = [];
+      let parsedAccessories = [];
+      try {
+        parsedStages = JSON.parse(savedRecord.stages_json || "[]");
+      } catch {
+        parsedStages = [];
+      }
+      try {
+        parsedAccessories = JSON.parse(savedRecord.accessories_json || "[]");
+      } catch {
+        parsedAccessories = [];
+      }
+      if (!Array.isArray(parsedAccessories) || parsedAccessories.length === 0) {
+        parsedAccessories = [{ name: "", qtySpec: "", notes: "" }];
+      }
+      const savedAccOrderSup =
+        parsedAccessories.find((a) => String(a?.orderSupervisor || "").trim())?.orderSupervisor || "";
+      const savedAccSup =
+        parsedAccessories.find((a) => String(a?.supervisor || "").trim())?.supervisor || "Pooja";
+
+      setTimelineModal({
+        open: true,
+        existingId: savedRecord.id,
+        row,
+        lotType: savedRecord.lot_type || "TYPE 1 — URGENT FROM BEGINNING",
+        filledBy: savedRecord.filled_by || "Deepak Ji & Pintu",
+        primaryFollowUp: savedRecord.primary_follow_up || "Deepak Ji",
+        supportFollowUp: savedRecord.support_follow_up || "Pintu",
+        approvalBy: savedRecord.approval_by || "Mohit Sir",
+        approvalStatus: savedRecord.approval_status || "Pending Mohit Sir Sign",
+        remarks: savedRecord.remarks || String(row["Remarks"] || ""),
+        stages: Array.isArray(parsedStages) && parsedStages.length > 0 ? parsedStages : [],
+        accessoryOrderSupervisor: savedAccOrderSup,
+        accessorySupervisor: savedAccSup,
+        accessories: parsedAccessories,
+      });
+      return;
+    }
+    const excludedDepts = new Set([
+      "ADMIN",
+      "CRM",
+      "MANAGER",
+      "FILLING",
+      "FOLDING",
+      "CHECKING",
+      "FEED UP",
+      "WASHING",
+      "ELASTIC",
+    ]);
+    const sheetDepts = (
+      departmentOptions.length > 0
+        ? departmentOptions
+        : ["STITCHING", "PACKING", "OVELOCK", "KAJBUTTON", "PRESS"]
+    )
+      .map((d) => String(d || "").trim().toUpperCase())
+      .filter((d) => d && !excludedDepts.has(d));
+
+    const orderedDepts = [];
+    const seenDeptSet = new Set();
+    const pushDept = (deptName) => {
+      const upper = String(deptName || "").trim().toUpperCase();
+      if (upper && !seenDeptSet.has(upper)) {
+        seenDeptSet.add(upper);
+        orderedDepts.push(upper);
+      }
+    };
+
+    ["CUTTING", "EMBROIDERY", "PRINTING", "STITCHING"].forEach(pushDept);
+    sheetDepts.forEach((d) => {
+      if (!["PACKING", "READY TO DISPATCH"].includes(d)) {
+        pushDept(d);
+      }
+    });
+    ["PACKING", "READY TO DISPATCH"].forEach(pushDept);
+
+    const defaultStages = orderedDepts.map((dept) => ({
+      department: dept,
+      responsiblePerson: "",
+      status:
+        dept === "EMBROIDERY"
+          ? row["Emb"]
+            ? "Pending"
+            : "N/A"
+          : dept === "PRINTING"
+          ? row["Printing"]
+            ? "Pending"
+            : "N/A"
+          : "Pending",
+      startDate: "",
+      targetDate: "",
+      days: dept === "CUTTING" ? "2" : dept === "EMBROIDERY" && row["Emb"] ? "2" : "",
+      notes: "",
+    }));
+    const initialAccessories = [
+      ["Collar", row["Collar"]],
+      ["Bone", row["Bone"]],
+      ["Tape/Lace", row["Tape/Lace"]],
+      ["Bottom Type", row["Bottom Type"]],
+      ["Zip", row["Zip"]],
+      ["Sticker", row["Sticker"]],
+    ]
+      .filter(([, val]) => {
+        const s = String(val || "").trim();
+        return s && s !== "-" && s.toLowerCase() !== "no" && s.toLowerCase() !== "na";
+      })
+      .map(([name, val]) => ({
+        name,
+        supervisor: "",
+        targetDate: "",
+        qtySpec: String(val).trim(),
+        notes: "",
+      }));
+
+    if (initialAccessories.length === 0) {
+      initialAccessories.push({ name: "", supervisor: "", targetDate: "", qtySpec: "", notes: "" });
+    }
+
+    setTimelineModal({
+      open: true,
+      existingId: null,
+      row,
+      lotType: "TYPE 1 — URGENT FROM BEGINNING",
+      filledBy: "Deepak Ji & Pintu",
+      primaryFollowUp: "Deepak Ji",
+      supportFollowUp: "Pintu",
+      approvalBy: "Mohit Sir",
+      approvalStatus: "Pending Mohit Sir Sign",
+      remarks: String(row["Remarks"] || ""),
+      stages: defaultStages,
+      accessoryOrderSupervisor: "",
+      accessorySupervisor: "Pooja",
+      accessories: initialAccessories,
+    });
+  };
+
+  const addTimelineAccessory = () => {
+    setTimelineModal((prev) => ({
+      ...prev,
+      accessories: [
+        ...(prev.accessories || []),
+        { name: "", supervisor: "", targetDate: "", qtySpec: "", notes: "" },
+      ],
+    }));
+  };
+
+  const updateTimelineAccessory = (idx, field, value) => {
+    const nextVal = typeof value === "string" ? value.toUpperCase() : value;
+    setTimelineModal((prev) => ({
+      ...prev,
+      accessories: (prev.accessories || []).map((acc, i) =>
+        i === idx ? { ...acc, [field]: nextVal } : acc
+      ),
+    }));
+  };
+
+  const removeTimelineAccessory = (idx) => {
+    setTimelineModal((prev) => ({
+      ...prev,
+      accessories: (prev.accessories || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const updateTimelineStage = (idx, field, value) => {
+    const isDateField = field === "startDate" || field === "targetDate";
+    const nextVal = !isDateField && typeof value === "string" ? value.toUpperCase() : value;
+    setTimelineModal((prev) => {
+      const nextStages = prev.stages.map((st, i) => {
+        if (i !== idx) return st;
+        const updated = { ...st, [field]: nextVal };
+        if ((field === "startDate" || field === "targetDate") && updated.startDate && updated.targetDate) {
+          const d1 = new Date(updated.startDate);
+          const d2 = new Date(updated.targetDate);
+          if (!Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime())) {
+            const diff = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
+            updated.days = diff >= 0 ? String(diff) : "";
+          }
+        }
+        return updated;
+      });
+      return { ...prev, stages: nextStages };
+    });
+  };
+
+  const addTimelineStage = () => {
+    setTimelineModal((prev) => ({
+      ...prev,
+      stages: [
+        ...prev.stages,
+        { department: "", responsiblePerson: "", status: "Pending", startDate: "", targetDate: "", days: "", notes: "" },
+      ],
+    }));
+  };
+
+  const removeTimelineStage = (idx) => {
+    setTimelineModal((prev) => ({
+      ...prev,
+      stages: prev.stages.filter((_, i) => i !== idx),
+    }));
+  };
+
+  const computeOverallTimelineDays = (stages = []) => {
+    const startTimes = [];
+    const endTimes = [];
+    for (const s of stages) {
+      if (s.startDate) {
+        const d = new Date(s.startDate);
+        if (!Number.isNaN(d.getTime())) startTimes.push(d.getTime());
+      }
+      if (s.targetDate) {
+        const d = new Date(s.targetDate);
+        if (!Number.isNaN(d.getTime())) endTimes.push(d.getTime());
+      }
+    }
+    if (startTimes.length > 0 && endTimes.length > 0) {
+      const minStart = Math.min(...startTimes);
+      const maxEnd = Math.max(...endTimes);
+      const diff = Math.round((maxEnd - minStart) / (1000 * 60 * 60 * 24));
+      return diff >= 0 ? diff : 0;
+    }
+    return stages.reduce((acc, s) => {
+      const n = parseFloat(s.days);
+      return Number.isFinite(n) && n > 0 ? acc + n : acc;
+    }, 0);
+  };
+
+  const downloadTimelinePdf = async () => {
+    const row = timelineModal.row;
+    if (!row) return;
+    const lotNumber = String(row["Lot Number"] ?? "").trim();
+    const jo = String(row["Job Order No"] ?? "").trim();
+    const busyKey = jo || lotNumber || "row";
+    setTimelineBusyId(busyKey);
+
+    try {
+      const jsPDFConstructor = await loadJsPDF();
+      const doc = new jsPDFConstructor({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 10;
+      const contentW = pageW - margin * 2;
+
+      // Load reference image if available (non-blocking fallback)
+      let refImgData = "";
+      const rawImg = String(row["Image URL"] || "").trim();
+      if (rawImg) {
+        try {
+          refImgData = await loadImageAsBase64ForPdf(rawImg, { maxWidth: 420, maxHeight: 260 });
+        } catch {
+          refImgData = "";
+        }
+      }
+
+      const totalPlannedDays = computeOverallTimelineDays(timelineModal.stages);
+
+      const cleanDash = (v) => String(v || "-").replace(/—/g, "-");
+
+      // Pure Black & White print-ready outer page frame
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.55);
+      doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+
+      let y = 10;
+
+      // 1. Black & White Executive Header Banner
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.55);
+      doc.roundedRect(margin, y, contentW, 21, 2, 2, "FD");
+
+      // Black-outlined MH monogram circle
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.6);
+      doc.circle(margin + 9.5, y + 10.5, 6, "D");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.text("MH", margin + 9.5, y + 12, { align: "center" });
+
+      // Title & Subtitle in bold black
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13.5);
+      doc.text("MOHIT HOSIERY  |  AMBULANCE LOT TIMELINE", margin + 19, y + 9);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.text("SOP: AMBULANCE / URGENT LOT MANAGEMENT", margin + 19, y + 15.2);
+
+      // Right-aligned B&W badges
+      doc.setFillColor(0, 0, 0);
+      doc.roundedRect(pageW - margin - 42, y + 3, 38, 6.5, 1.5, 1.5, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.6);
+      doc.text("SUPER URGENT", pageW - margin - 23, y + 7.4, { align: "center" });
+
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.45);
+      doc.roundedRect(pageW - margin - 48, y + 11.4, 44, 6.2, 1.5, 1.5, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(7.4);
+      doc.text(`LOT: ${lotNumber || "-"}  |  ${jo || "-"}`, pageW - margin - 26, y + 15.6, { align: "center" });
+
+      y += 24;
+
+      // 2. Meta Info Strip (B&W)
+      doc.setFillColor(245, 245, 245);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(margin, y, contentW, 8, 1.5, 1.5, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.text(cleanDash(timelineModal.lotType || "TYPE 1 - URGENT FROM BEGINNING"), margin + 3.5, y + 5.2);
+      doc.setFont("helvetica", "bold");
+      doc.text(`Total Planned: ${totalPlannedDays} Days   |   Generated: ${new Date().toLocaleString()}`, pageW - margin - 3.5, y + 5.2, { align: "right" });
+
+      y += 11.5;
+
+      // 3. SOP Governance & Ownership Card (B&W)
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(margin, y, contentW, 20, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(margin + 0.3, y + 0.3, contentW - 0.6, 6.2, "F");
+      doc.line(margin, y + 6.5, margin + contentW, y + 6.5);
+
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.text("SOP PLANNING, FOLLOW-UP & APPROVAL GOVERNANCE", margin + 3.5, y + 4.5);
+
+      const govCols = [
+        ["FORM FILLED BY", timelineModal.filledBy || "Deepak Ji & Pintu"],
+        ["PRIMARY FOLLOW-UP", timelineModal.primaryFollowUp || "Deepak Ji"],
+        ["SUPPORT FOLLOW-UP", timelineModal.supportFollowUp || "Pintu"],
+        ["MANDATORY APPROVAL", `${timelineModal.approvalBy || "Mohit Sir"} (${timelineModal.approvalStatus === "Approved & Signed by Mohit Sir" ? "Approved" : "Pending Sign"})`],
+      ];
+      const govW = (contentW - 7) / 4;
+      govCols.forEach(([lbl, val], i) => {
+        const gx = margin + 3.5 + i * govW;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text(lbl, gx, y + 11.2);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.2);
+        doc.setTextColor(0, 0, 0);
+        doc.text(cleanDash(val).slice(0, 26), gx, y + 16.5);
+      });
+
+      y += 24;
+
+      // 4. Lot & Order Passport (B&W)
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(margin, y, contentW, 36, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(margin + 0.3, y + 0.3, contentW - 0.6, 6.2, "F");
+      doc.line(margin, y + 6.5, margin + contentW, y + 6.5);
+
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.text("LOT & ORDER PASSPORT", margin + 3.5, y + 4.5);
+
+      const passportItems = [
+        ["JOB ORDER NO", jo || "-"],
+        ["LOT NUMBER", lotNumber || "-"],
+        ["ORDER DATE", formatCell("Date", row["Date"]) || "-"],
+        ["PARTY NAME", row["Party Name"] || "-"],
+        ["BRAND", row["Brand"] || "-"],
+        ["FABRIC", row["Fabric"] || "-"],
+        ["GARMENT TYPE", row["Garment Type"] || "-"],
+        ["STYLE", row["Style"] || "-"],
+        ["QUANTITY", `${row["Quantity"] || "-"} ${row["Unit"] || ""}`.trim()],
+        ["PATTERN", row["Pattern"] || "-"],
+        ["FABRIC SUPERVISOR", row["FABRIC_SUPERVISOR"] || "-"],
+        ["SHADE", row["Shade"] || "-"],
+      ];
+
+      const pColW = (contentW - 7) / 4;
+      passportItems.forEach(([lbl, val], idx) => {
+        const col = idx % 4;
+        const rIdx = Math.floor(idx / 4);
+        const px = margin + 3.5 + col * pColW;
+        const py = y + 11 + rIdx * 8.6;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.2);
+        doc.setTextColor(0, 0, 0);
+        doc.text(lbl, px, py);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        doc.text(cleanDash(val).slice(0, 26), px, py + 4);
+      });
+
+      y += 42;
+
+      // 5. Department Timeline Plan Table (B&W)
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text("DEPARTMENT-WISE TIMELINE & SUPERVISOR SCHEDULE", margin, y);
+      y += 3;
+
+      const colWidths = [9, 30, 33, 21, 21, 12, 34, contentW - 160];
+      const headers = ["#", "DEPARTMENT", "SUPERVISOR", "START", "TARGET", "DAYS", "NOTES", "SIGNATURE"];
+
+      doc.setFillColor(235, 235, 235);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.45);
+      doc.rect(margin, y, contentW, 8.5, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.4);
+      let cx = margin;
+      headers.forEach((h, i) => {
+        if (i > 0) doc.line(cx, y, cx, y + 8.5);
+        doc.text(h, i === 0 || i === 5 ? cx + colWidths[i] / 2 : cx + 2, y + 5.6, i === 0 || i === 5 ? { align: "center" } : undefined);
+        cx += colWidths[i];
+      });
+      y += 8.5;
+
+      const formatShortDate = (d) => {
+        if (!d) return "-";
+        const parts = String(d).split("-");
+        return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : String(d);
+      };
+
+      timelineModal.stages.forEach((st, idx) => {
+        const rowH = 8.2;
+        if (y + rowH > pageH - 18) {
+          doc.addPage();
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.55);
+          doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+          y = 14;
+          doc.setFillColor(235, 235, 235);
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.45);
+          doc.rect(margin, y, contentW, 8.5, "FD");
+          doc.setTextColor(0, 0, 0);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.4);
+          let hcx = margin;
+          headers.forEach((h, i) => {
+            if (i > 0) doc.line(hcx, y, hcx, y + 8.5);
+            doc.text(h, i === 0 || i === 5 ? hcx + colWidths[i] / 2 : hcx + 2, y + 5.6, i === 0 || i === 5 ? { align: "center" } : undefined);
+            hcx += colWidths[i];
+          });
+          y += 8.5;
+        }
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.3);
+        doc.rect(margin, y, contentW, rowH, "FD");
+
+        const rowCells = [
+          String(idx + 1).padStart(2, "0"),
+          cleanDash(st.department),
+          cleanDash(st.responsiblePerson),
+          formatShortDate(st.startDate),
+          formatShortDate(st.targetDate),
+          st.days ? `${st.days}d` : "-",
+          cleanDash(st.notes),
+          "",
+        ];
+
+        let rx = margin;
+        rowCells.forEach((cell, i) => {
+          if (i > 0) {
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(0.25);
+            doc.line(rx, y, rx, y + rowH);
+          }
+
+          if (i === 0 || i === 5) {
+            doc.setTextColor(0, 0, 0);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(i === 5 ? 7.8 : 7.4);
+            doc.text(cell, rx + colWidths[i] / 2, y + 5.8, { align: "center" });
+          } else if (i === 7) {
+            // Blank Signature box for physical sign-off
+          } else {
+            doc.setTextColor(0, 0, 0);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7.5);
+            doc.text(String(cell).slice(0, i === 6 ? 20 : 18), rx + 1.8, y + 5.9);
+          }
+          rx += colWidths[i];
+        });
+        y += rowH;
+      });
+
+      y += 6;
+
+      // 5B. Accessory Planning Table (B&W) if any accessories are filled
+      const filledAccessories = (timelineModal.accessories || []).filter(
+        (a) =>
+          String(a.name || "").trim() ||
+          String(a.supervisor || "").trim() ||
+          String(a.qtySpec || "").trim() ||
+          String(a.notes || "").trim()
+      );
+
+      // Page 1 ends with Remarks + Reference Image + Sign-Off Cards (Accessory Planning goes on Page 2)
+      if (y + 68 > pageH - 10) {
+        doc.addPage();
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.55);
+        doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+        y = 14;
+      }
+
+      // 6. Two-Column Bottom Section: Remarks + Reference Image (B&W)
+      const remH = 42;
+      const leftW = contentW * 0.62;
+      const rightW = contentW - leftW - 5;
+
+      // Left: Remarks & SOP Note
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(margin, y, leftW, remH, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(margin + 0.3, y + 0.3, leftW - 0.6, 6.8, "F");
+      doc.line(margin, y + 7.1, margin + leftW, y + 7.1);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.setTextColor(0, 0, 0);
+      doc.text("REMARKS & PRIORITY INSTRUCTIONS", margin + 3.5, y + 4.8);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.4);
+      doc.setTextColor(0, 0, 0);
+      const remLines = doc.splitTextToSize(cleanDash(timelineModal.remarks || "No additional remarks."), leftW - 7);
+      doc.text(remLines.slice(0, 4), margin + 3.5, y + 12.5);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.2);
+      doc.setTextColor(0, 0, 0);
+      doc.text("SOP RULE: Zero delay allowed. Daily follow-up by Deepak Ji (Support: Pintu).", margin + 3.5, y + remH - 3.8);
+
+      // Right: Reference Image
+      const imgBoxX = margin + leftW + 5;
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(imgBoxX, y, rightW, remH, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(imgBoxX + 0.3, y + 0.3, rightW - 0.6, 6.8, "F");
+      doc.line(imgBoxX, y + 7.1, imgBoxX + rightW, y + 7.1);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.setTextColor(0, 0, 0);
+      doc.text("REFERENCE IMAGE", imgBoxX + 3.5, y + 4.8);
+
+      if (refImgData) {
+        try {
+          doc.addImage(refImgData, "JPEG", imgBoxX + 3, y + 8.5, rightW - 6, remH - 11, "lot_ref_img", "FAST");
+        } catch {
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text("Image preview unavailable", imgBoxX + rightW / 2, y + remH / 2 + 2, { align: "center" });
+        }
+      } else {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text("No image attached", imgBoxX + rightW / 2, y + remH / 2 + 2, { align: "center" });
+      }
+
+      y += remH + 7.5;
+
+      // 7. Three Sign-Off Cards at Footer (B&W)
+      const sigW = (contentW - 8) / 3;
+      const sigH = 20;
+      const sigBlocks = [
+        ["PREPARED BY", `${timelineModal.filledBy || "Deepak Ji & Pintu"}`],
+        ["FOLLOW-UP HEAD", `${timelineModal.primaryFollowUp || "Deepak Ji"}`],
+        ["MANDATORY APPROVAL", `${timelineModal.approvalBy || "Mohit Sir"}`],
+      ];
+
+      sigBlocks.forEach(([role, person], i) => {
+        const sx = margin + i * (sigW + 4);
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.4);
+        doc.roundedRect(sx, y, sigW, sigH, 1.8, 1.8, "FD");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.8);
+        doc.setTextColor(0, 0, 0);
+        doc.text(role, sx + 3, y + 4.5);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8);
+        doc.setTextColor(0, 0, 0);
+        doc.text(cleanDash(person), sx + 3, y + 9);
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.3);
+        doc.line(sx + 3, y + 15.5, sx + sigW - 3, y + 15.5);
+      });
+
+      // =========================================================
+      // PAGE 2: DEDICATED ACCESSORY PLANNING & TRACKING SHEET
+      // =========================================================
+      doc.addPage();
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.55);
+      doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+
+      let ay = 10;
+
+      // Page 2 Header Banner (B&W)
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.55);
+      doc.roundedRect(margin, ay, contentW, 21, 2, 2, "FD");
+
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.6);
+      doc.circle(margin + 9.5, ay + 10.5, 6, "D");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.text("MH", margin + 9.5, ay + 12, { align: "center" });
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13.5);
+      doc.text("MOHIT HOSIERY  |  ACCESSORY PLANNING", margin + 19, ay + 9);
+      doc.setFontSize(8);
+      doc.text("PAGE 2: AMBULANCE / URGENT LOT ACCESSORY SHEET", margin + 19, ay + 15.2);
+
+      doc.setFillColor(0, 0, 0);
+      doc.roundedRect(pageW - margin - 42, ay + 3, 38, 6.5, 1.5, 1.5, "F");
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.6);
+      doc.text("SUPER URGENT", pageW - margin - 23, ay + 7.4, { align: "center" });
+
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.45);
+      doc.roundedRect(pageW - margin - 48, ay + 11.4, 44, 6.2, 1.5, 1.5, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFontSize(7.4);
+      doc.text(`LOT: ${lotNumber || "-"}  |  ${jo || "-"}`, pageW - margin - 26, ay + 15.6, { align: "center" });
+
+      ay += 24;
+
+      // Page 2 Lot & Accessory Responsible Summary Card
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(margin, ay, contentW, 25, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(margin + 0.3, ay + 0.3, contentW - 0.6, 6.2, "F");
+      doc.line(margin, ay + 6.5, margin + contentW, ay + 6.5);
+
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.text("LOT & ACCESSORY RESPONSIBILITY", margin + 3.5, ay + 4.5);
+
+      const accMeta = [
+        ["LOT / JOB ORDER", `${lotNumber || "-"} | ${jo || "-"}`],
+        ["PARTY NAME", row["Party Name"] || "-"],
+        ["BRAND", row["Brand"] || "-"],
+        ["GARMENT TYPE", row["Garment Type"] || "-"],
+        ["QUANTITY", `${row["Quantity"] || "-"} ${row["Unit"] || ""}`.trim()],
+        ["ORDER / PURCHASE RESP.", timelineModal.accessoryOrderSupervisor || "-"],
+        ["COLLECTION & BUNCHING", timelineModal.accessorySupervisor || "Pooja"],
+        ["GENERATED DATE", new Date().toLocaleDateString()],
+      ];
+      const amW = (contentW - 7) / 4;
+      accMeta.forEach(([lbl, val], idx) => {
+        const col = idx % 4;
+        const rIdx = Math.floor(idx / 4);
+        const ax = margin + 3.5 + col * amW;
+        const py = ay + 10.8 + rIdx * 8;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.2);
+        doc.text(lbl, ax, py);
+        doc.setFontSize(8);
+        doc.text(cleanDash(val).slice(0, 26), ax, py + 3.8);
+      });
+
+      ay += 31;
+
+      // Page 2 Accessory Planning Table
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.setTextColor(0, 0, 0);
+      doc.text("ACCESSORY PLANNING & TRACKING", margin, ay);
+      ay += 3;
+
+      const accWidths = [10, 56, 44, contentW - 110];
+      const accHeaders = ["#", "ACCESSORY", "QTY / PCS", "NOTES"];
+
+      doc.setFillColor(235, 235, 235);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.45);
+      doc.rect(margin, ay, contentW, 8.5, "FD");
+      doc.setTextColor(0, 0, 0);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.4);
+      let acx = margin;
+      accHeaders.forEach((h, i) => {
+        if (i > 0) doc.line(acx, ay, acx, ay + 8.5);
+        doc.text(h, i === 0 ? acx + accWidths[i] / 2 : acx + 2, ay + 5.6, i === 0 ? { align: "center" } : undefined);
+        acx += accWidths[i];
+      });
+      ay += 8.5;
+
+      const accRowsToRender =
+        filledAccessories.length > 0
+          ? filledAccessories
+          : [{ name: "No accessories specified", qtySpec: "-", notes: "-" }];
+
+      accRowsToRender.forEach((acc, idx) => {
+        const aRowH = 9.5;
+        if (ay + aRowH > pageH - 34) {
+          doc.addPage();
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.55);
+          doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+          ay = 14;
+        }
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.3);
+        doc.rect(margin, ay, contentW, aRowH, "FD");
+
+        const aCells = [
+          String(idx + 1).padStart(2, "0"),
+          cleanDash(acc.name),
+          cleanDash(acc.qtySpec),
+          cleanDash(acc.notes),
+        ];
+
+        let arx = margin;
+        aCells.forEach((cell, i) => {
+          if (i > 0) {
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(0.25);
+            doc.line(arx, ay, arx, ay + aRowH);
+          }
+          doc.setTextColor(0, 0, 0);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.8);
+          if (i === 0) {
+            doc.text(cell, arx + accWidths[i] / 2, ay + 5.9, { align: "center" });
+          } else {
+            doc.text(String(cell).slice(0, i === 3 ? 38 : 26), arx + 2, ay + 5.9);
+          }
+          arx += accWidths[i];
+        });
+        ay += aRowH;
+      });
+
+      ay += 7;
+      if (ay + 70 > pageH - 10) {
+        doc.addPage();
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.55);
+        doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+        ay = 14;
+      }
+
+      // Page 2 Two-Column Bottom Section: Accessory Notes + Reference Image (B&W)
+      const accRemH = 44;
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(margin, ay, leftW, accRemH, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(margin + 0.3, ay + 0.3, leftW - 0.6, 6.8, "F");
+      doc.line(margin, ay + 7.1, margin + leftW, ay + 7.1);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.setTextColor(0, 0, 0);
+      doc.text("ACCESSORY INSTRUCTIONS & REMARKS", margin + 3.5, ay + 4.8);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.4);
+      doc.setTextColor(0, 0, 0);
+      const accRemLines = doc.splitTextToSize(cleanDash(timelineModal.remarks || "Ensure all accessories are ready before stitching."), leftW - 7);
+      doc.text(accRemLines.slice(0, 4), margin + 3.5, ay + 12.5);
+      doc.setFontSize(7.2);
+      doc.text(
+        `Order Resp: ${cleanDash(timelineModal.accessoryOrderSupervisor)}  |  Collection & Bunching: ${cleanDash(timelineModal.accessorySupervisor || "Pooja")}`,
+        margin + 3.5,
+        ay + accRemH - 3.8
+      );
+
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(imgBoxX, ay, rightW, accRemH, 2, 2, "FD");
+      doc.setFillColor(240, 240, 240);
+      doc.rect(imgBoxX + 0.3, ay + 0.3, rightW - 0.6, 6.8, "F");
+      doc.line(imgBoxX, ay + 7.1, imgBoxX + rightW, ay + 7.1);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.setTextColor(0, 0, 0);
+      doc.text("REFERENCE IMAGE", imgBoxX + 3.5, ay + 4.8);
+
+      if (refImgData) {
+        try {
+          doc.addImage(refImgData, "JPEG", imgBoxX + 3, ay + 8.5, rightW - 6, accRemH - 11, "lot_ref_img", "FAST");
+        } catch {
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text("Image preview unavailable", imgBoxX + rightW / 2, ay + accRemH / 2 + 2, { align: "center" });
+        }
+      } else {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text("No image attached", imgBoxX + rightW / 2, ay + accRemH / 2 + 2, { align: "center" });
+      }
+
+      ay += accRemH + 6;
+
+      // Page 2 Footer Sign-Off Cards with Proper Responsibility Descriptions
+      const accSigH = 28;
+      if (ay + accSigH > pageH - 10) {
+        doc.addPage();
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.55);
+        doc.roundedRect(6, 6, pageW - 12, pageH - 12, 2.5, 2.5);
+        ay = 14;
+      }
+      const accSigY = Math.max(ay, pageH - 38);
+      const accSigBlocks = [
+        [
+          "ORDER & FULFILLMENT",
+          `${timelineModal.accessoryOrderSupervisor || "-"}`,
+          "Resp: Place accessory orders for out-of-stock items & fulfill requirement.",
+        ],
+        [
+          "COLLECTION & BUNCHING",
+          `${timelineModal.accessorySupervisor || "Pooja"}`,
+          "Resp: Collect all lot accessories & prepare complete material bunch.",
+        ],
+        [
+          "MANDATORY APPROVAL",
+          `${timelineModal.approvalBy || "Mohit Sir"}`,
+          "Resp: Verify accessory readiness & approve lot for production.",
+        ],
+      ];
+
+      accSigBlocks.forEach(([role, person, desc], i) => {
+        const sx = margin + i * (sigW + 4);
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.4);
+        doc.roundedRect(sx, accSigY, sigW, accSigH, 1.8, 1.8, "FD");
+        doc.setFillColor(240, 240, 240);
+        doc.rect(sx + 0.3, accSigY + 0.3, sigW - 0.6, 5.2, "F");
+        doc.line(sx, accSigY + 5.5, sx + sigW, accSigY + 5.5);
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.6);
+        doc.setTextColor(0, 0, 0);
+        doc.text(role, sx + 2.5, accSigY + 4);
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8);
+        doc.text(cleanDash(person).slice(0, 24), sx + 2.5, accSigY + 10.2);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(6.3);
+        const descLines = doc.splitTextToSize(desc, sigW - 5);
+        doc.text(descLines.slice(0, 2), sx + 2.5, accSigY + 14.5);
+
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.3);
+        doc.line(sx + 2.5, accSigY + accSigH - 4, sx + sigW - 2.5, accSigY + accSigH - 4);
+      });
+
+      const safeLot = (lotNumber || jo || "Lot").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const pdfFilename = `TimelineReport_${safeLot}.pdf`;
+      const dataUri = doc.output("datauristring");
+      const pdfBase64 = dataUri.includes(",") ? dataUri.split(",")[1] : "";
+
+      doc.save(pdfFilename);
+
+      // Store generated Timeline PDF + metadata into dedicated SQL table (ambulance_lot_timelines)
+      if (pdfBase64) {
+        const candidates =
+          typeof window !== "undefined" && window.location.hostname === "localhost"
+            ? ["http://localhost:5002/api/timeline/save", "http://localhost:5000/api/timeline/save", `${BACKEND_API_URL}/timeline/save`]
+            : [`${BACKEND_API_URL}/timeline/save`];
+
+        let savedInSql = false;
+        let lastSqlError = "";
+        for (const url of candidates) {
+          try {
+            const resp = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                id: timelineModal.existingId || null,
+                lotNumber,
+                jobOrderNo: jo,
+                partyName: row["Party Name"] || "",
+                brand: row["Brand"] || "",
+                fabric: row["Fabric"] || "",
+                garmentType: row["Garment Type"] || "",
+                lotType: timelineModal.lotType || "",
+                filledBy: timelineModal.filledBy || "",
+                primaryFollowUp: timelineModal.primaryFollowUp || "",
+                supportFollowUp: timelineModal.supportFollowUp || "",
+                approvalBy: timelineModal.approvalBy || "",
+                approvalStatus: timelineModal.approvalStatus || "",
+                totalPlannedDays,
+                remarks: timelineModal.remarks || "",
+                stages: timelineModal.stages || [],
+                accessories: (timelineModal.accessories || []).map((a) => ({
+                  ...a,
+                  orderSupervisor: timelineModal.accessoryOrderSupervisor || "",
+                  supervisor: timelineModal.accessorySupervisor || "Pooja",
+                })),
+                imageUrl: String(row["Image URL"] || "").trim(),
+                jobOrder: row,
+                pdfFilename,
+                pdfBase64,
+              }),
+            });
+            const json = await resp.json().catch(() => ({}));
+            if (resp.ok && json.ok) {
+              savedInSql = true;
+              fetchSavedTimelines();
+              break;
+            }
+            lastSqlError = json.error || `HTTP ${resp.status}`;
+          } catch (e) {
+            lastSqlError = e.message;
+          }
+        }
+        if (!savedInSql) {
+          console.warn("Timeline PDF downloaded, but SQL save failed:", lastSqlError);
+        }
+      }
+
+      setTimelineModal((prev) => ({ ...prev, open: false }));
+    } catch (err) {
+      console.error("Failed to generate timeline report:", err);
+      alert("Failed to generate Timeline Report PDF. Please try again.");
+    } finally {
+      setTimelineBusyId(null);
+    }
+  };
+
   const fetchGeneratedLots = async () => {
     try {
       setLoadingGeneratedLots(true);
@@ -871,6 +2245,10 @@ const JobOrders = () => {
     const needle = q.trim().toLowerCase();
 
     return rows.filter((row) => {
+      if (ambulanceOnly && normalizePriority(row["Priority"]) !== "SUPER URGENT LOT") {
+        return false;
+      }
+
       // text search across all HEADERS
       const matchesText = !needle
         ? true
@@ -938,7 +2316,7 @@ const JobOrders = () => {
       );
     });
   }, [
-    rows, q, generatedLots, fPdfStatus,
+    rows, ambulanceOnly, q, generatedLots, fPdfStatus,
     fFabric, fBrand, fShade, fParty, fSeason, fSection, fUnit, fDS, fLot,
     fPattern, fSubmittedBy, fPriority,
     fTapeLace, fBottomType, fZip, fSticker,
@@ -1841,7 +3219,7 @@ const JobOrders = () => {
       const doc = new jsPDF({
         orientation: "portrait",
         unit: "pt",
-        format: "a3",
+        format: "a4",
         compress: true,
         putOnlyUsedFonts: true,
       });
@@ -2151,10 +3529,434 @@ const JobOrders = () => {
 
         const priorityText = val("Priority")?.toString() || "";
         const priorityLower = priorityText.toLowerCase();
-        const isLotRepeated = priorityLower.includes("lot_repeated") ||
+        const isSuperUrgent =
+          priorityLower.includes("super urgent") ||
+          priorityLower.includes("super_urgent");
+        const isLotRepeated =
+          priorityLower.includes("lot_repeated") ||
           priorityLower.includes("repeated_lot") ||
           priorityLower.includes("repeated") ||
           priorityLower.includes("repeat");
+
+        {
+          const pw = PAGE.w;
+          const ph = PAGE.h;
+          const pm = 24;
+          const cw = pw - pm * 2;
+          const ink = [0, 0, 0];
+          const muted = [0, 0, 0];
+          const lightSlate = [241, 245, 249];
+          const pillBg = [226, 232, 240];
+
+          doc.setFillColor(255, 255, 255);
+          doc.rect(0, 0, pw, ph, "F");
+
+          // Outer rounded frame
+          doc.setDrawColor(...ink);
+          doc.setLineWidth(1.2);
+          doc.roundedRect(14, 14, pw - 28, ph - 28, 12, 12, "S");
+
+          // Top Left LOGO Circle
+          const logoCx = pm + 26;
+          const logoCy = 50;
+          doc.setDrawColor(...ink);
+          doc.setLineWidth(1.1);
+          doc.circle(logoCx, logoCy, 22, "S");
+          if (typeof doc.setLineDashPattern === "function") {
+            doc.setLineDashPattern([2.5, 2], 0);
+            doc.circle(logoCx, logoCy, 19, "S");
+            doc.setLineDashPattern([], 0);
+          }
+          setFont("bold", 13);
+          doc.setTextColor(...ink);
+          doc.text("JO", logoCx, logoCy + 4.5, { align: "center" });
+
+          // Top Center Title + Division + Job Order Pill
+          const centerX = isSuperUrgent ? pw / 2 - 22 : pw / 2;
+          setFont("bold", 14.5);
+          doc.setTextColor(...ink);
+          doc.text(customHeading || "JOB ORDER FOR PRODUCTION USE", centerX, 39, { align: "center" });
+
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.9);
+          doc.line(centerX - 115, 49, centerX - 68, 49);
+          doc.line(centerX + 68, 49, centerX + 115, 49);
+          setFont("bold", 9);
+          doc.setTextColor(0, 0, 0);
+          doc.text("Garment Manufacturing Division", centerX, 52, { align: "center" });
+
+          const pillW = 132;
+          const pillH = 18;
+          doc.setFillColor(...pillBg);
+          doc.roundedRect(centerX - pillW / 2, 58, pillW, pillH, 9, 9, "F");
+          setFont("bold", 9.5);
+          doc.setTextColor(...ink);
+          doc.text(`Job Order # ${joNum}`, centerX, 70, { align: "center" });
+
+          if (isSuperUrgent) {
+            // Top Right Stopwatch + Speed Lines
+            const swX = pw - pm - 122;
+            const swY = 48;
+            doc.setDrawColor(...ink);
+            doc.setLineWidth(1.8);
+            doc.circle(swX, swY, 15, "S");
+            doc.line(swX, swY - 15, swX, swY - 21);
+            doc.line(swX - 5, swY - 21, swX + 5, swY - 21);
+            doc.setLineWidth(1.5);
+            doc.line(swX, swY, swX, swY - 9);
+            doc.line(swX, swY, swX + 8, swY);
+            doc.line(swX - 28, swY - 6, swX - 19, swY - 6);
+            doc.line(swX - 33, swY, swX - 20, swY);
+            doc.line(swX - 26, swY + 6, swX - 19, swY + 6);
+
+            // Top Right SUPER URGENT + ★ PRIORITY LOT ★ Badge
+            const badgeX = pw - pm - 96;
+            doc.setFillColor(255, 255, 255);
+            doc.setDrawColor(...ink);
+            doc.setLineWidth(1.6);
+            doc.roundedRect(badgeX, 24, 96, 36, 7, 7, "FD");
+            setFont("bold", 15);
+            doc.setTextColor(...ink);
+            doc.text("SUPER", badgeX + 48, 39, { align: "center" });
+            doc.text("URGENT", badgeX + 48, 54, { align: "center" });
+
+            doc.setFillColor(...ink);
+            doc.roundedRect(badgeX + 2, 62, 92, 14, 4, 4, "F");
+            setFont("bold", 7.2);
+            doc.setTextColor(255, 255, 255);
+            doc.text("* PRIORITY LOT *", badgeX + 48, 71.5, { align: "center" });
+          } else {
+            const genDate = new Date().toLocaleDateString("en-US", {
+              year: "numeric", month: "short", day: "numeric",
+            });
+            setFont("bold", 8);
+            doc.setTextColor(0, 0, 0);
+            doc.text(`Generated: ${genDate}`, pw - pm, 40, { align: "right" });
+            doc.text(`Submitted by: ${submittedBy}`, pw - pm, 53, { align: "right" });
+            if (isLotRepeated) {
+              doc.setFillColor(...pillBg);
+              doc.roundedRect(pw - pm - 94, 60, 94, 15, 4, 4, "F");
+              setFont("bold", 7.5);
+              doc.setTextColor(...ink);
+              doc.text("* LOT REPEATED *", pw - pm - 47, 70, { align: "center" });
+            }
+          }
+
+          // Header bottom divider
+          doc.setDrawColor(...ink);
+          doc.setLineWidth(0.9);
+          doc.line(pm, 84, pw - pm, 84);
+
+          // Order Details Banner Row
+          let sy = 92;
+          const bannerH = 24;
+          const lotStr = val("Lot Number");
+          const fabSup = val("FABRIC_SUPERVISOR");
+          const bannerTitle =
+            fabSup && fabSup !== "—" ? `Order Details (${fabSup})` : "Order Details";
+
+          doc.setFillColor(...lightSlate);
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.roundedRect(pm, sy, cw, bannerH, 6, 6, "FD");
+
+          // Right shaded Lot tab
+          const tabW = 92;
+          doc.setFillColor(...pillBg);
+          doc.roundedRect(pw - pm - tabW, sy, tabW, bannerH, 6, 6, "F");
+          doc.rect(pw - pm - tabW, sy, 8, bannerH, "F");
+          doc.setDrawColor(0, 0, 0);
+          doc.roundedRect(pm, sy, cw, bannerH, 6, 6, "S");
+
+          // Small document icon in banner
+          doc.setDrawColor(...ink);
+          doc.setFillColor(15, 23, 42);
+          doc.roundedRect(pm + 8, sy + 5, 11, 14, 2, 2, "F");
+          doc.setDrawColor(255, 255, 255);
+          doc.setLineWidth(0.9);
+          doc.line(pm + 10.5, sy + 9, pm + 16.5, sy + 9);
+          doc.line(pm + 10.5, sy + 12, pm + 16.5, sy + 12);
+          doc.line(pm + 10.5, sy + 15, pm + 16.5, sy + 15);
+
+          setFont("bold", 11);
+          doc.setTextColor(...ink);
+          doc.text(bannerTitle, pm + 26, sy + 16);
+
+          setFont("bold", 13.5);
+          doc.text(lotStr, pw - pm - 12, sy + 16.5, { align: "right" });
+
+          sy += bannerH + 8;
+
+          const drawSuperBox = (x, yPos, w, h, label, value, opts = {}) => {
+            doc.setFillColor(...(opts.fill || [255, 255, 255]));
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(1.0);
+            doc.roundedRect(x, yPos, w, h, 7, 7, "FD");
+
+            setFont("bold", 7);
+            doc.setTextColor(0, 0, 0);
+            doc.text(String(label).toUpperCase(), x + w / 2, yPos + 10.5, { align: "center" });
+
+            const rawVal = value && String(value).trim() ? String(value).trim() : "—";
+            const fontSize = opts.fontSize || 9.2;
+            setFont("bold", fontSize);
+            doc.setTextColor(0, 0, 0);
+
+            const maxW = w - 12;
+            const lines = doc.splitTextToSize(rawVal, maxW);
+            const lineH = fontSize * 1.18;
+            const blockH = lines.length * lineH;
+            const bodyTop = yPos + 15;
+            const availH = h - 18;
+            const startLineY = bodyTop + Math.max(lineH * 0.75, (availH - blockH) / 2 + fontSize * 0.72);
+            lines.forEach((ln, idx) => {
+              doc.text(ln, x + w / 2, startLineY + idx * lineH, { align: "center" });
+            });
+          };
+
+          const drawSuperRow = (items, h, gap = 7) => {
+            const wEach = (cw - gap * (items.length - 1)) / items.length;
+            items.forEach((it, idx) => {
+              const bx = pm + idx * (wEach + gap);
+              drawSuperBox(bx, sy, wEach, h, it.label, it.value, it);
+            });
+            sy += h + 7;
+          };
+
+          const drawSectionDivider = (title, iconType = null) => {
+            const midY = sy + 6;
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(1.0);
+            doc.line(pm, midY, pw - pm, midY);
+
+            setFont("bold", 10);
+            const iconGap = iconType ? 16 : 0;
+            const tw = doc.getTextWidth(title) + iconGap + 22;
+            doc.setFillColor(255, 255, 255);
+            doc.rect(pw / 2 - tw / 2, midY - 7, tw, 14, "F");
+            doc.setTextColor(...ink);
+            doc.text(title, pw / 2 + iconGap / 2, midY + 3.5, { align: "center" });
+
+            if (iconType) {
+              const ix = pw / 2 - tw / 2 + 12;
+              doc.setDrawColor(...ink);
+              doc.setFillColor(...ink);
+              doc.setLineWidth(1);
+              if (iconType === "hanger") {
+                doc.circle(ix, midY - 3, 2, "S");
+                doc.line(ix, midY - 1, ix - 6, midY + 3);
+                doc.line(ix, midY - 1, ix + 6, midY + 3);
+                doc.line(ix - 6, midY + 3, ix + 6, midY + 3);
+              } else if (iconType === "gear") {
+                doc.circle(ix, midY, 4, "S");
+                doc.circle(ix, midY, 1.5, "F");
+                for (let a = 0; a < 8; a++) {
+                  const rad = (a * Math.PI) / 4;
+                  doc.line(
+                    ix + Math.cos(rad) * 4,
+                    midY + Math.sin(rad) * 4,
+                    ix + Math.cos(rad) * 5.8,
+                    midY + Math.sin(rad) * 5.8
+                  );
+                }
+              } else if (iconType === "star") {
+                drawStar(doc, ix, midY, 5.5);
+              }
+            }
+            sy += 16;
+          };
+
+          // Row 1 (5 cols)
+          drawSuperRow(
+            [
+              { label: "JOB ORDER NO", value: joNum },
+              { label: "DATE", value: vDate("Date") },
+              { label: "LOT NUMBER", value: lotStr },
+              { label: "PARTY NAME", value: val("Party Name") },
+              { label: "BRAND", value: val("Brand") },
+            ],
+            36
+          );
+
+          // Row 2 (2 cols)
+          drawSuperRow(
+            [
+              { label: "FABRIC SUPERVISOR", value: fabSup },
+              { label: "ORDER NO.", value: val("Order No.") },
+            ],
+            34
+          );
+
+          // Row 3 (5 cols)
+          drawSuperRow(
+            [
+              { label: "FABRIC", value: val("Fabric") },
+              { label: "GARMENT TYPE", value: val("Garment Type") },
+              { label: "SECTION", value: val("Section") },
+              { label: "QUANTITY", value: val("Quantity") },
+              { label: "UNIT", value: val("Unit") },
+            ],
+            38
+          );
+
+          // Row 4 (5 cols)
+          drawSuperRow(
+            [
+              { label: "SEASON", value: val("Season") },
+              { label: "STYLE", value: val("Style") },
+              { label: "PATTERN", value: val("Pattern") },
+              { label: "SIZE", value: val("Size") },
+              { label: "PRIORITY", value: priorityText || "—", fill: pillBg, fontSize: 8.2 },
+            ],
+            42
+          );
+
+          // SHADE Section
+          drawSectionDivider("SHADE");
+          const shadeVal = val("Shade");
+          const shadeLines = doc.splitTextToSize(shadeVal, cw - 24);
+          const shadeH = Math.max(32, 16 + shadeLines.length * 12);
+          doc.setFillColor(255, 255, 255);
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.roundedRect(pm, sy, cw, shadeH, 7, 7, "FD");
+          setFont("bold", 8.8);
+          doc.setTextColor(...ink);
+          const shadeStartY = sy + (shadeH - shadeLines.length * 11) / 2 + 8.5;
+          shadeLines.forEach((ln, idx) => {
+            doc.text(ln, pw / 2, shadeStartY + idx * 11, { align: "center" });
+          });
+          sy += shadeH + 8;
+
+          // Accessories Section
+          drawSectionDivider("Accessories", "hanger");
+          drawSuperRow(
+            [
+              { label: "COLLAR", value: val("Collar") },
+              { label: "BONE", value: val("Bone") },
+              { label: "TAPE/LACE", value: val("Tape/Lace") },
+              { label: "BOTTOM TYPE", value: val("Bottom Type") },
+              { label: "ZIP", value: val("Zip") },
+              { label: "FULL BAJU", value: val("FULL BAJU") },
+            ],
+            36
+          );
+
+          // Special Processes Section
+          drawSectionDivider("Special Processes", "gear");
+          const dsEnabled = asBool(row?.["Direct Stitching"]);
+          const stickerValue = row?.["Sticker"] ? String(row["Sticker"]).trim() : "—";
+          drawSuperRow(
+            [
+              { label: "EMBROIDERY", value: val("Emb") },
+              { label: "PRINTING", value: val("Printing") },
+              { label: "DIRECT STITCHING", value: dsEnabled ? "Yes" : asText(row?.["Direct Stitching"]) },
+              { label: "COMPONENT", value: val("Component") },
+              { label: "STICKER", value: stickerValue },
+            ],
+            36
+          );
+
+          drawSuperRow(
+            [
+              { label: "EMBROIDERY DETAILS", value: val("Emb Details") },
+              { label: "PRINTING DETAILS", value: val("Printing Details") },
+            ],
+            34
+          );
+
+          // Remarks & Visual Reference Section
+          drawSectionDivider("Remarks & Visual Reference", "star");
+          const footerReserve = 66;
+          const remH = Math.min(185, Math.max(104, ph - sy - footerReserve));
+          const colW2 = (cw - 10) / 2;
+
+          // Left Box: REMARKS
+          doc.setFillColor(255, 255, 255);
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.roundedRect(pm, sy, colW2, remH, 8, 8, "FD");
+          doc.setFillColor(...lightSlate);
+          doc.roundedRect(pm, sy, colW2, 22, 8, 8, "F");
+          doc.rect(pm, sy + 12, colW2, 10, "F");
+          doc.setDrawColor(0, 0, 0);
+          doc.line(pm, sy + 22, pm + colW2, sy + 22);
+          doc.roundedRect(pm, sy, colW2, remH, 8, 8, "S");
+          // Mini note icon
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.roundedRect(pm + 11, sy + 5.5, 11, 11, 1.5, 1.5, "S");
+          doc.line(pm + 13.5, sy + 9, pm + 19.5, sy + 9);
+          doc.line(pm + 13.5, sy + 12, pm + 18, sy + 12);
+          setFont("bold", 9.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text("REMARKS", pm + 28, sy + 14.5);
+
+          const remarksTxt = (row?.["Remarks"] ?? "").toString().trim() || "No remarks provided";
+          const remLines = doc.splitTextToSize(remarksTxt, colW2 - 24);
+          setFont("bold", 9.5);
+          const remLineH = 13;
+          const remStartY = sy + 22 + Math.max(18, (remH - 22 - remLines.length * remLineH) / 2 + 9);
+          remLines.forEach((ln, idx) => {
+            doc.text(ln, pm + colW2 / 2, remStartY + idx * remLineH, { align: "center" });
+          });
+
+          // Right Box: IMAGE
+          const imgBoxX = pm + colW2 + 10;
+          doc.setFillColor(255, 255, 255);
+          doc.setDrawColor(0, 0, 0);
+          doc.roundedRect(imgBoxX, sy, colW2, remH, 8, 8, "FD");
+          doc.setFillColor(...lightSlate);
+          doc.roundedRect(imgBoxX, sy, colW2, 22, 8, 8, "F");
+          doc.rect(imgBoxX, sy + 12, colW2, 10, "F");
+          doc.setDrawColor(0, 0, 0);
+          doc.line(imgBoxX, sy + 22, imgBoxX + colW2, sy + 22);
+          doc.roundedRect(imgBoxX, sy, colW2, remH, 8, 8, "S");
+          // Mini image icon
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.roundedRect(imgBoxX + 11, sy + 5.5, 12, 11, 1.5, 1.5, "S");
+          doc.circle(imgBoxX + 14.5, sy + 9, 1.1, "F");
+          doc.line(imgBoxX + 12, sy + 15, imgBoxX + 16.5, sy + 11.5);
+          doc.line(imgBoxX + 16.5, sy + 11.5, imgBoxX + 21.5, sy + 15);
+          setFont("bold", 9.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text("IMAGE", imgBoxX + 29, sy + 14.5);
+
+          let drewSuperImg = false;
+          try {
+            const cleanUrl = asText(row?.["Image URL"]) === "—" ? "" : row?.["Image URL"];
+            if (cleanUrl) {
+              const dataUrl = await withTimeout(
+                loadImageAsBase64ForPdf(cleanUrl, { maxWidth: IMG_MAX, maxHeight: IMG_MAX }),
+                IMG_TIMEOUT_MS
+              );
+              if (dataUrl) {
+                const p = doc.getImageProperties(dataUrl);
+                const fitW = colW2 - 24;
+                const fitH = remH - 36;
+                const ratio = Math.min(fitW / p.width, fitH / p.height);
+                const iw = Math.max(1, p.width * ratio);
+                const ih = Math.max(1, p.height * ratio);
+                const ix = imgBoxX + (colW2 - iw) / 2;
+                const iy = sy + 26 + (fitH - ih) / 2;
+                doc.addImage(dataUrl, "JPEG", ix, iy, iw, ih);
+                drewSuperImg = true;
+              }
+            }
+          } catch (_) { }
+          if (!drewSuperImg) {
+            setFont("bold", 8.5);
+            doc.setTextColor(0, 0, 0);
+            doc.text("No image provided", imgBoxX + colW2 / 2, sy + 22 + (remH - 22) / 2, { align: "center" });
+          }
+
+          // Bottom Footer clearly above the page border/number
+          setFont("bold", 9.5);
+          doc.setTextColor(...ink);
+          doc.text("PLAN   •   CUT   •   PRODUCE   •   DELIVER", pw / 2, sy + remH + 22, { align: "center" });
+          return;
+        }
 
         let y = isLotRepeated ? 130 : 115;
 
@@ -2507,6 +4309,19 @@ const JobOrders = () => {
 
       const renderSecondPage = async () => {
         PAGE = innerPageScaffold();
+        const pw = PAGE.w;
+        const ph = PAGE.h;
+        const pm = 24;
+        const cw = pw - pm * 2;
+        const ink = [0, 0, 0];
+        const muted = [0, 0, 0];
+        const lightSlate = [241, 245, 249];
+
+        doc.setFillColor(255, 255, 255);
+        doc.rect(0, 0, pw, ph, "F");
+        doc.setDrawColor(...ink);
+        doc.setLineWidth(1.2);
+        doc.roundedRect(14, 14, pw - 28, ph - 28, 12, 12, "S");
 
         const priorityText = val("Priority")?.toString() || "";
         const shouldStars = priorityText.toLowerCase().includes("lot_repeated") ||
@@ -2514,37 +4329,36 @@ const JobOrders = () => {
           priorityText.toLowerCase().includes("repeated") ||
           priorityText.toLowerCase().includes("repeat");
 
-        let startY = 50;
-        if (shouldStars) {
-          startY = 80;
-        }
-
-        setFont("bold", 24);
+        let startY = 38;
+        setFont("bold", 16.5);
+        doc.setTextColor(...ink);
         const lotNum = asText(row?.["Lot Number"]);
         doc.text(
           `JOB ORDER SUMMARY ${lotNum !== "—" ? `(${lotNum})` : ""}`,
-          doc.internal.pageSize.getWidth() / 2,
+          pw / 2,
           startY,
           { align: "center" }
         );
 
         if (shouldStars) {
-          const starSize = 12;
-          const starSpacing = 24;
+          const starSize = 8;
+          const starSpacing = 18;
           const totalWidth = 5 * starSpacing - starSpacing / 2;
-          const startX = PAGE.w / 2 - totalWidth / 2;
-          const starY = startY + 25;
+          const startX = pw / 2 - totalWidth / 2;
+          const starY = startY + 13;
 
           for (let i = 0; i < 5; i++) {
             drawStar(doc, startX + (i * starSpacing), starY, starSize);
           }
 
-          setFont("bold", 16);
-          doc.text("LOT REPEATED", PAGE.w / 2, starY + 30, { align: "center" });
-
-          y = starY + 55;
+          setFont("bold", 10);
+          doc.text("LOT REPEATED", pw / 2, starY + 16, { align: "center" });
+          y = starY + 26;
         } else {
-          y = startY + 35;
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.line(pm, startY + 9, pw - pm, startY + 9);
+          y = startY + 18;
         }
 
         {
@@ -2584,82 +4398,163 @@ const JobOrders = () => {
           ];
 
           const cols = 4;
-          const rowHeight = 24;
-          const rowGap = 10;
-          const pad = 18;
-          const titleH = 26;
-          const titleGap = 10;
+          const rowHeight = 20;
+          const rowGap = 5;
+          const pad = 12;
+          const titleH = 16;
+          const titleGap = 6;
 
           const rows = Math.ceil(pairs.length / cols);
           const gridH = rows * (rowHeight + rowGap) - rowGap;
-          const boxW = contentW();
+          const boxW = cw;
           const boxH = pad + titleH + titleGap + gridH + pad;
 
-          await ensurePageRoom(boxH);
-
-          const boxX = M;
+          const boxX = pm;
           const boxY = y;
 
-          doc.setDrawColor(...C.black);
+          doc.setDrawColor(0, 0, 0);
           doc.setFillColor(...C.white);
-          doc.setLineWidth(1);
+          doc.setLineWidth(1.0);
           doc.roundedRect(boxX, boxY, boxW, boxH, 8, 8, "FD");
 
-          setFont("bold", F.h3);
-          doc.text("Order Summary", boxX + pad, boxY + pad + titleH - 6);
+          // Shaded header bar inside Order Summary
+          doc.setFillColor(...lightSlate);
+          doc.roundedRect(boxX, boxY, boxW, 22, 8, 8, "F");
+          doc.rect(boxX, boxY + 12, boxW, 10, "F");
+          doc.setDrawColor(0, 0, 0);
+          doc.line(boxX, boxY + 22, boxX + boxW, boxY + 22);
+          doc.roundedRect(boxX, boxY, boxW, boxH, 8, 8, "S");
+
+          setFont("bold", 10);
+          doc.setTextColor(...ink);
+          doc.text("Order Summary", boxX + pad, boxY + 14.5);
 
           const innerX = boxX + pad;
-          const innerYStart = boxY + pad + titleH + titleGap;
-          const colW = (boxW - pad * 2 - GRID_COL_GAP * (cols - 1)) / cols;
+          const innerYStart = boxY + pad + titleH + titleGap + 4;
+          const colW = (boxW - pad * 2 - 12 * (cols - 1)) / cols;
 
           let drawY = innerYStart;
           for (let i = 0; i < pairs.length; i += cols) {
             const rowSlice = pairs.slice(i, i + cols);
 
             rowSlice.forEach((p, idx) => {
-              const x = innerX + idx * (colW + GRID_COL_GAP);
+              const x = innerX + idx * (colW + 12);
 
-              setFont("bold", F.small);
+              setFont("bold", 6.8);
+              doc.setTextColor(...muted);
               doc.text((p.label || "").toUpperCase(), x, drawY);
 
-              setFont("bold", F.small);
-
+              setFont("bold", 8.2);
+              doc.setTextColor(...ink);
               const line = doc.splitTextToSize(asText(p.value), colW)[0] || "—";
-              doc.text(line, x, drawY + 12);
+              doc.text(line, x, drawY + 10);
             });
 
             drawY += rowHeight + rowGap;
           }
 
-          y = boxY + boxH + GRID_ROW_GAP;
+          y = boxY + boxH + 10;
         }
 
-        await sectionHeader("Full Remarks & Visual");
-        const colGap = GRID_COL_GAP;
-        const colW = (contentW() - colGap) / 2;
-        const leftX = M;
-        const rightX = M + colW + colGap;
-        const yTop = y;
+        // Compact Full Remarks & Visual (fits on same single page)
+        const secMidY = y + 5;
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(1.0);
+        doc.line(pm, secMidY, pw - pm, secMidY);
+        setFont("bold", 10);
+        const secTw = doc.getTextWidth("Full Remarks & Visual") + 20;
+        doc.setFillColor(255, 255, 255);
+        doc.rect(pw / 2 - secTw / 2, secMidY - 7, secTw, 14, "F");
+        doc.setTextColor(0, 0, 0);
+        doc.text("Full Remarks & Visual", pw / 2, secMidY + 3.5, { align: "center" });
+        y = secMidY + 12;
+
+        const colGap2 = 10;
+        const colW2 = (cw - colGap2) / 2;
+        const leftX = pm;
+        const rightX = pm + colW2 + colGap2;
+        const remBoxH = 118;
+
+        // Left: COMPLETE REMARKS
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(1.0);
+        doc.roundedRect(leftX, y, colW2, remBoxH, 8, 8, "FD");
+        doc.setFillColor(...lightSlate);
+        doc.roundedRect(leftX, y, colW2, 20, 8, 8, "F");
+        doc.rect(leftX, y + 10, colW2, 10, "F");
+        doc.setDrawColor(0, 0, 0);
+        doc.line(leftX, y + 20, leftX + colW2, y + 20);
+        doc.roundedRect(leftX, y, colW2, remBoxH, 8, 8, "S");
+        setFont("bold", 8.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text("COMPLETE REMARKS", leftX + 10, y + 13.5);
 
         const remarksTextFull = (row?.["Remarks"] ?? "").toString().trim() || "No remarks provided";
-        await drawCard({ label: "Complete Remarks", value: remarksTextFull, x: leftX, w: colW });
-        const bottomLeft = y;
-
-        y = yTop;
-        const estRightH = Math.max(220, bottomLeft - yTop);
-        await tryDrawImage({
-          url: row?.["Image URL"],
-          x: rightX, w: colW, h: estRightH
+        const remLines2 = doc.splitTextToSize(remarksTextFull, colW2 - 20);
+        setFont("bold", 8.8);
+        const remStartY2 = y + 20 + Math.max(14, (remBoxH - 20 - remLines2.length * 11) / 2 + 8);
+        remLines2.slice(0, 7).forEach((ln, idx) => {
+          doc.text(ln, leftX + colW2 / 2, remStartY2 + idx * 11, { align: "center" });
         });
-        const bottomRight = yTop + estRightH;
 
-        doc.setDrawColor(...C.black);
-        doc.setLineWidth(1);
-        doc.line(M + colW + colGap / 2, yTop + 6, M + colW + colGap / 2, Math.max(bottomLeft, bottomRight) - 6);
+        // Right: IMAGE
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(0, 0, 0);
+        doc.roundedRect(rightX, y, colW2, remBoxH, 8, 8, "FD");
+        doc.setFillColor(...lightSlate);
+        doc.roundedRect(rightX, y, colW2, 20, 8, 8, "F");
+        doc.rect(rightX, y + 10, colW2, 10, "F");
+        doc.setDrawColor(0, 0, 0);
+        doc.line(rightX, y + 20, rightX + colW2, y + 20);
+        doc.roundedRect(rightX, y, colW2, remBoxH, 8, 8, "S");
+        setFont("bold", 8.5);
+        doc.setTextColor(0, 0, 0);
+        doc.text("IMAGE", rightX + 10, y + 13.5);
 
-        y = Math.max(bottomLeft, bottomRight) + GRID_ROW_GAP;
+        let drewSumImg = false;
+        try {
+          const cleanUrl = asText(row?.["Image URL"]) === "—" ? "" : row?.["Image URL"];
+          if (cleanUrl) {
+            const dataUrl = await withTimeout(
+              loadImageAsBase64ForPdf(cleanUrl, { maxWidth: IMG_MAX, maxHeight: IMG_MAX }),
+              IMG_TIMEOUT_MS
+            );
+            if (dataUrl) {
+              const p = doc.getImageProperties(dataUrl);
+              const fitW = colW2 - 20;
+              const fitH = remBoxH - 28;
+              const ratio = Math.min(fitW / p.width, fitH / p.height);
+              const iw = Math.max(1, p.width * ratio);
+              const ih = Math.max(1, p.height * ratio);
+              const ix = rightX + (colW2 - iw) / 2;
+              const iy = y + 24 + (fitH - ih) / 2;
+              doc.addImage(dataUrl, "JPEG", ix, iy, iw, ih);
+              drewSumImg = true;
+            }
+          }
+        } catch (_) {}
+        if (!drewSumImg) {
+          setFont("bold", 8.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text("No image provided", rightX + colW2 / 2, y + 20 + (remBoxH - 20) / 2, { align: "center" });
+        }
 
-        await sectionHeader("Cutting Schedule");
+        y += remBoxH + 12;
+
+        // Cutting Schedule (auto-sized to fit on this same single page)
+        const csMidY = y + 5;
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(1.0);
+        doc.line(pm, csMidY, pw - pm, csMidY);
+        setFont("bold", 10);
+        const csTw = doc.getTextWidth("Cutting Schedule") + 20;
+        doc.setFillColor(255, 255, 255);
+        doc.rect(pw / 2 - csTw / 2, csMidY - 7, csTw, 14, "F");
+        doc.setTextColor(...ink);
+        doc.text("Cutting Schedule", pw / 2, csMidY + 3.5, { align: "center" });
+        y = csMidY + 12;
+
         const shades = parseShades(val("Shade"));
         const minRows = Math.max(6, shades.length);
         const rowCount = Math.min(10, Math.max(minRows, shades.length));
@@ -2680,8 +4575,10 @@ const JobOrders = () => {
           cut: "",
         }));
 
-        await drawTable(tableHeaders, tableData, { rowH: 26, headerH: 32, fontScale: 0.95 });
-        y += 40;
+        const availTableH = Math.max(90, ph - y - 34);
+        const csHeaderH = 22;
+        const csRowH = Math.min(20, Math.max(13, Math.floor((availTableH - csHeaderH) / Math.max(1, tableData.length))));
+        await drawTable(tableHeaders, tableData, { rowH: csRowH, headerH: csHeaderH, fontScale: 0.85 });
       };
 
       const renderThirdPage = async () => {
@@ -2970,15 +4867,15 @@ const JobOrders = () => {
         const bone = val("Bone") !== "—" ? val("Bone") : "";
         const zip = val("Zip") !== "—" ? val("Zip") : "";
 
-        const M = 15; // Reduced margin from 25 to 15 for more space
+        const M = 20; // Clean margin inside outer rounded frame
         const tableX = M;
         const tableWidth = LANDSCAPE_W - 2 * M;
 
-        const ROW_HEIGHT = 32; // Reduced from 36 to 32
-        const HEADER_HEIGHT = ROW_HEIGHT * 1.0; // Reduced from 1.1 to 1.0
+        const ROW_HEIGHT = 31;
+        const HEADER_HEIGHT = ROW_HEIGHT * 1.0;
 
-        const maxRowsPerPage = Math.floor((LANDSCAPE_H - 140) / ROW_HEIGHT) - 1; // Reduced from 100-90
-        const colorsPerPage = Math.min(8, maxRowsPerPage - 1); // Increased from 7 to 8
+        const maxRowsPerPage = Math.floor((LANDSCAPE_H - 145) / ROW_HEIGHT) - 1;
+        const colorsPerPage = Math.min(8, maxRowsPerPage - 1);
 
         const shadeBatches = [];
         for (let i = 0; i < shades.length; i += colorsPerPage) {
@@ -2995,185 +4892,169 @@ const JobOrders = () => {
           return text.substring(0, maxLength - 3) + "...";
         };
 
-        const drawPageHeader = (pageNumber, totalPages) => {
-          const TOP_MARGIN = 8;
-          const starAdjustment = shouldStars ? 35 : 0;
+        const isSuperUrgent =
+          priorityText.toLowerCase().includes("super urgent") ||
+          priorityText.toLowerCase().includes("super_urgent");
 
-          doc.setFillColor(...C.white);
-          doc.rect(0, 0, LANDSCAPE_W, 65 + TOP_MARGIN + starAdjustment, "F");
+        const drawPageHeader = () => {
+          const lightSlate = [241, 245, 249];
+          const pillBg = [226, 232, 240];
+
+          doc.setFillColor(255, 255, 255);
+          doc.rect(0, 0, LANDSCAPE_W, LANDSCAPE_H, "F");
+
+          // Outer rounded frame matching JobCard theme
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.1);
+          doc.roundedRect(10, 10, LANDSCAPE_W - 20, LANDSCAPE_H - 20, 10, 10, "S");
+
+          // Top Left JO Circle
+          const logoCx = M + 20;
+          const logoCy = 38;
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(1.0);
+          doc.circle(logoCx, logoCy, 17, "S");
+          if (typeof doc.setLineDashPattern === "function") {
+            doc.setLineDashPattern([2, 1.5], 0);
+            doc.circle(logoCx, logoCy, 14.5, "S");
+            doc.setLineDashPattern([], 0);
+          }
+          setFont("bold", 11);
+          doc.setTextColor(0, 0, 0);
+          doc.text("JO", logoCx, logoCy + 4, { align: "center" });
+
+          // Center Title + Division + Pill
+          const centerX = isSuperUrgent ? LANDSCAPE_W / 2 - 20 : LANDSCAPE_W / 2;
+          setFont("bold", 14.5);
+          doc.setTextColor(0, 0, 0);
+          doc.text("CUTTING TABLE ______", centerX, 29, { align: "center" });
+
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.7);
+          doc.line(centerX - 110, 36, centerX - 66, 36);
+          doc.line(centerX + 66, 36, centerX + 110, 36);
+          setFont("bold", 8);
+          doc.text("Garment Manufacturing Division", centerX, 38.5, { align: "center" });
+
+          const lotNumberStr = val("Lot Number") || "—";
+          const pillW = 190;
+          doc.setFillColor(...pillBg);
+          doc.roundedRect(centerX - pillW / 2, 43, pillW, 15, 7.5, 7.5, "F");
+          setFont("bold", 8.5);
+          doc.text(`Job Order # ${joNum}   |   LOT: ${lotNumberStr}`, centerX, 53, { align: "center" });
+
+          // Top Right
+          if (isSuperUrgent) {
+            const swX = LANDSCAPE_W - M - 112;
+            const swY = 38;
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(1.5);
+            doc.circle(swX, swY, 12, "S");
+            doc.line(swX, swY - 12, swX, swY - 17);
+            doc.line(swX - 4, swY - 17, swX + 4, swY - 17);
+            doc.line(swX, swY, swX, swY - 7);
+            doc.line(swX, swY, swX + 6, swY);
+            doc.line(swX - 22, swY - 4, swX - 15, swY - 4);
+            doc.line(swX - 26, swY, swX - 16, swY);
+            doc.line(swX - 20, swY + 4, swX - 15, swY + 4);
+
+            const badgeX = LANDSCAPE_W - M - 90;
+            doc.setFillColor(255, 255, 255);
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(1.4);
+            doc.roundedRect(badgeX, 18, 90, 28, 6, 6, "FD");
+            setFont("bold", 12);
+            doc.text("SUPER", badgeX + 45, 30, { align: "center" });
+            doc.text("URGENT", badgeX + 45, 42, { align: "center" });
+
+            doc.setFillColor(0, 0, 0);
+            doc.roundedRect(badgeX + 2, 48, 86, 12, 3, 3, "F");
+            setFont("bold", 6.5);
+            doc.setTextColor(255, 255, 255);
+            doc.text("* PRIORITY LOT *", badgeX + 45, 56, { align: "center" });
+            doc.setTextColor(0, 0, 0);
+          } else {
+            const brand = val("Brand") || "—";
+            setFont("bold", 8.5);
+            doc.text(`DATE: ${vDate("Date")}`, LANDSCAPE_W - M, 28, { align: "right" });
+            doc.text(`BRAND: ${shortenText(brand, 24)}`, LANDSCAPE_W - M, 40, { align: "right" });
+            if (shouldStars) {
+              doc.setFillColor(...pillBg);
+              doc.roundedRect(LANDSCAPE_W - M - 92, 45, 92, 13, 4, 4, "F");
+              setFont("bold", 7.2);
+              doc.text("* LOT REPEATED *", LANDSCAPE_W - M - 46, 54, { align: "center" });
+            }
+          }
+
+          // Header divider
+          doc.setDrawColor(0, 0, 0);
+          doc.setLineWidth(0.9);
+          doc.line(M, 63, LANDSCAPE_W - M, 63);
+
+          // 2-Row Compact Bento Info Strip
+          const drawLandBox = (x, yPos, w, h, label, value, fill = [255, 255, 255]) => {
+            doc.setFillColor(...fill);
+            doc.setDrawColor(0, 0, 0);
+            doc.setLineWidth(0.8);
+            doc.roundedRect(x, yPos, w, h, 5, 5, "FD");
+
+            setFont("bold", 6.2);
+            doc.setTextColor(0, 0, 0);
+            doc.text(String(label).toUpperCase(), x + w / 2, yPos + 8, { align: "center" });
+
+            setFont("bold", 7.8);
+            const raw = value && String(value).trim() ? String(value).trim() : "—";
+            const clipped = shortenText(raw, Math.max(12, Math.floor(w / 5.2)));
+            doc.text(clipped, x + w / 2, yPos + 18, { align: "center" });
+          };
+
+          const drawLandRow = (yPos, items, h = 23, gap = 6) => {
+            const totalRatio = items.reduce((s, it) => s + (it.w || 1), 0);
+            const usableW = tableWidth - gap * (items.length - 1);
+            let cx = M;
+            items.forEach((it) => {
+              const bw = ((it.w || 1) / totalRatio) * usableW;
+              drawLandBox(cx, yPos, bw, h, it.label, it.value, it.fill);
+              cx += bw + gap;
+            });
+          };
 
           const quantity = val("Quantity") || "";
           const unit = val("Unit") || "sets";
-
-          // LEFT COLUMN - Job Details (more compact)
-          let leftY = 12 + TOP_MARGIN;
-
-          setFont("bold", 9);
-          doc.text(`JOB: ${joNum} | ${vDate("Date")}`, M, leftY);
-          leftY += 12;
-
+          const qtyStr = quantity ? `${quantity} ${unit}` : "—";
           const style = val("Style") || "—";
-          setFont("normal", 9);
-          doc.text(`STYLE: ${style}`, M, leftY);
-          leftY += 12;
-
-          if (quantity) {
-            setFont("bold", 9);
-            const quantityText = `QTY: ${quantity} ${unit}`;
-            doc.text(quantityText, M, leftY);
-            leftY += 12;
-          }
-
-          const season = val("Season") || "—";
-          if (season && season !== "—") {
-            setFont("normal", 8);
-            doc.text(`SEASON: ${season}`, M, leftY);
-            leftY += 10;
-          }
-
-          const section = val("Section") || "—";
-          if (section && section !== "—") {
-            setFont("normal", 8);
-            doc.text(`SECTION: ${section}`, M, leftY);
-            leftY += 10;
-          }
-
-          // RIGHT COLUMN - Brand and Stitching Details (more compact)
-          let rightY = 12 + TOP_MARGIN;
-
-          setFont("bold", 9);
-          const brand = val("Brand") || "—";
-          doc.text(`BRAND: ${brand}`, LANDSCAPE_W - M, rightY, { align: "right" });
-          rightY += 12;
-
-          // ADDED: FABRIC SUPERVISOR
-          const fabricSupervisor = val("FABRIC_SUPERVISOR") || "—";
-          if (fabricSupervisor !== "—") {
-            setFont("normal", 8);
-            doc.text(`FABRIC SUPV: ${shortenText(fabricSupervisor, 20)}`, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 10;
-          }
-
-          // ADDED: Order No.
-          const orderNo = val("Order No.") || "—";
-          if (orderNo !== "—") {
-            setFont("normal", 8);
-            doc.text(`ORDER NO: ${shortenText(orderNo, 20)}`, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 10;
-          }
-
-          if (dsEnabled) {
-            setFont("bold", 9);
-            doc.text(`DIRECT STITCHING: YES`, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 12;
-          } else {
-            const dsValue = asText(row?.["Direct Stitching"]);
-            if (dsValue && dsValue !== "—" && dsValue.toLowerCase() !== "no") {
-              setFont("bold", 9);
-              doc.text(`Direct Stitching: ${dsValue}`, LANDSCAPE_W - M, rightY, { align: "right" });
-              rightY += 12;
-            }
-          }
-
-          // Add collar and bone information on right side
-          if (collar && collar !== "") {
-            setFont("normal", 8);
-            doc.text(`COLLAR: ${shortenText(collar, 18)}`, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 10;
-          }
-
-          if (bone && bone !== "") {
-            setFont("normal", 8);
-            doc.text(`BONE: ${shortenText(bone, 18)}`, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 10;
-          }
-
-          if (zip && zip !== "") {
-            setFont("normal", 8);
-            doc.text(`ZIP: ${shortenText(zip, 18)}`, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 10;
-          }
-
-          setFont("normal", 8);
-          const pattern = val("Pattern") || "—";
-          const garmentType = val("Garment Type") || "—";
-          const patternGarment = `${pattern} | ${garmentType}`;
-          if (patternGarment !== "— | —") {
-            doc.text(patternGarment, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 10;
-          }
-
-          // COMPONENT - Now on right side just below garment type
-          if (component && component !== "") {
-            setFont("normal", 7);
-            const componentText = `COMP: ${shortenText(component, 35)}`;
-            doc.text(componentText, LANDSCAPE_W - M, rightY, { align: "right" });
-            rightY += 9;
-          }
-
-          // CENTER - Title and Lot Info (more compact)
-          let centerY = 12 + TOP_MARGIN;
-
-          setFont("bold", 15);
-          doc.text("CUTTING TABLE______", LANDSCAPE_W / 2, centerY, { align: "center" });
-          centerY += 14;
-
-          if (shouldStars) {
-            const starSize = 8;
-            const starSpacing = 16;
-            const totalWidth = 5 * starSpacing - starSpacing / 2;
-            const startX = LANDSCAPE_W / 2 - totalWidth / 2;
-            const starY = centerY;
-
-            for (let i = 0; i < 5; i++) {
-              drawStar(doc, startX + (i * starSpacing), starY, starSize);
-            }
-
-            setFont("bold", 12);
-            doc.text("LOT REPEATED", LANDSCAPE_W / 2, starY + 20, { align: "center" });
-            centerY = starY + 32;
-          }
-
-          const lotNumber = val("Lot Number") || "—";
-          setFont("bold", 12);
-          doc.text(`LOT: ${lotNumber}`, LANDSCAPE_W / 2, centerY, { align: "center" });
-          centerY += 13;
-
-          setFont("bold", 9);
           const fabric = val("Fabric") || "—";
-          const fabricShort = shortenText(fabric, 40);
-          doc.text(`Fabric: ${fabricShort}`, LANDSCAPE_W / 2, centerY, { align: "center" });
-          centerY += 11;
+          const garmentType = val("Garment Type") || "—";
+          const section = val("Section") || "—";
+          const season = val("Season") || "—";
+          const pattern = val("Pattern") || "—";
+          const fabricSupervisor = val("FABRIC_SUPERVISOR") || "—";
+          const orderNo = val("Order No.") || "—";
+          const dsValue = dsEnabled ? "YES" : (asText(row?.["Direct Stitching"]) || "NO");
+          const trimsStr = [
+            collar ? `Collar:${collar}` : "",
+            bone ? `Bone:${bone}` : "",
+            zip ? `Zip:${zip}` : "",
+          ].filter(Boolean).join(" | ") || "—";
+          const remarksText = row?.["Remarks"] ? String(row["Remarks"]).trim() : "—";
 
-          setFont("normal", 8);
-          const remarksText = row?.["Remarks"] ? String(row["Remarks"]).trim() : "";
-          if (remarksText && remarksText !== "") {
-            const maxRemarksLength = 70;
-            const displayRemarks = remarksText.length > maxRemarksLength
-              ? remarksText.substring(0, maxRemarksLength - 3) + "..."
-              : remarksText;
+          drawLandRow(67, [
+            { label: "LOT NUMBER", value: lotNumberStr, w: 0.9, fill: lightSlate },
+            { label: "STYLE", value: style, w: 1.3 },
+            { label: "FABRIC", value: fabric, w: 1.5 },
+            { label: "QTY & UNIT", value: qtyStr, w: 0.9 },
+            { label: "GARMENT / SECTION", value: `${garmentType} (${section})`, w: 1.3 },
+            { label: "FABRIC SUPV / ORDER NO", value: `${fabricSupervisor} / ${orderNo}`, w: 1.3 },
+          ]);
 
-            doc.text(`Remarks: ${displayRemarks}`, LANDSCAPE_W / 2, centerY, { align: "center" });
-            centerY += 11;
-          }
+          drawLandRow(94, [
+            { label: "SEASON / PATTERN", value: `${season} | ${pattern}`, w: 1.2 },
+            { label: "COLLAR / BONE / ZIP", value: trimsStr, w: 1.4 },
+            { label: "DIRECT STITCHING / COMP", value: `${dsValue}${component ? ` | ${component}` : ""}`, w: 1.3 },
+            { label: "REMARKS", value: remarksText, w: 2.1, fill: lightSlate },
+          ]);
 
-          // Calculate header height for separator line
-          let headerHeight = 55 + TOP_MARGIN + starAdjustment;
-
-          if (remarksText && remarksText !== "") headerHeight += 11;
-          if (collar && collar !== "") headerHeight += 10;
-          if (bone && bone !== "") headerHeight += 10;
-          if (zip && zip !== "") headerHeight += 10;
-          if (component && component !== "") headerHeight += 9;
-          if (fabricSupervisor && fabricSupervisor !== "—") headerHeight += 10; // ADDED
-          if (orderNo && orderNo !== "—") headerHeight += 10; // ADDED
-
-          const separatorY = headerHeight + 3;
-          doc.setDrawColor(...C.black);
-          doc.setLineWidth(0.5);
-          doc.line(M, separatorY, LANDSCAPE_W - M, separatorY);
-
-          return separatorY + 5;
+          return 122;
         };
 
         const drawStickerBox = (startY, pageNumber) => {
@@ -5150,6 +7031,7 @@ const JobOrders = () => {
           padding:.2rem .55rem; border-radius:999px; font-size:.72rem; font-weight:800;
           border:1px solid transparent; letter-spacing:.02em; text-transform:uppercase;
         }
+        .jox-prio--urgent{ background:#fef2f2 !important; color:#991b1b !important; border-color:#ef4444 !important; box-shadow: 0 0 0 2px rgba(239,68,68,0.15); }
         .jox-prio--high{ background:#fef2f2 !important; color:#dc2626 !important; border-color:#fecaca !important; }
         .jox-prio--med { background:#eff6ff !important; color:#2563eb !important; border-color:#bfdbfe !important; }
         .jox-prio--low { background:#ecfdf5 !important; color:#059669 !important; border-color:#a7f3d0 !important; }
@@ -5173,6 +7055,19 @@ const JobOrders = () => {
         .jox-th--actions{width:150px;text-align:center}
         .jox-tr:nth-child(even){background:#f8fafc}
         .jox-tr:hover{background:#eff6ff !important;transition:background .15s ease}
+        table.jox-table tbody tr.jox-tr--super-urgent td{background:#fee2e2 !important;color:#7f1d1d !important;font-weight:700 !important;border-top:1.5px solid #ef4444 !important;border-bottom:1.5px solid #ef4444 !important}
+        table.jox-table tbody tr.jox-tr--super-urgent:hover td{background:#fecaca !important}
+        table.jox-table tbody tr.jox-tr--super-urgent td:first-child{border-left:6px solid #dc2626 !important}
+        table.jox-table tbody tr.jox-tr--high td{background:#fef3c7 !important;color:#78350f !important;font-weight:600 !important;border-top:1.5px solid #f59e0b !important;border-bottom:1.5px solid #f59e0b !important}
+        table.jox-table tbody tr.jox-tr--high:hover td{background:#fde68a !important}
+        table.jox-table tbody tr.jox-tr--high td:first-child{border-left:5px solid #d97706 !important}
+        table.jox-table tbody tr.jox-tr--repeated td{background:#f3e8ff !important;color:#581c87 !important;font-weight:600 !important;border-top:1.5px solid #a855f7 !important;border-bottom:1.5px solid #a855f7 !important}
+        table.jox-table tbody tr.jox-tr--repeated:hover td{background:#e9d5ff !important}
+        table.jox-table tbody tr.jox-tr--repeated td:first-child{border-left:5px solid #7c3aed !important}
+        .jox-prio-pill{display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;vertical-align:middle;white-space:nowrap}
+        .jox-prio-pill--super{background:#dc2626 !important;color:#fff !important;box-shadow:0 1px 4px rgba(220,38,38,.35)}
+        .jox-prio-pill--high{background:#d97706 !important;color:#fff !important}
+        .jox-prio-pill--repeated{background:#7c3aed !important;color:#fff !important}
         .jox-td{padding:0.45rem 0.75rem;border:1px solid #cbd5e1 !important;color:#0f172a;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;font-size:.85rem}
         .jox-td:hover{background:rgba(37, 99, 235, 0.04)}
         .jox-td.is-num{text-align:right;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700}
@@ -5322,13 +7217,17 @@ const JobOrders = () => {
             </button>
 
             <div className="jox-brand">
-              <div className="jox-brand__logo" aria-hidden>📋</div>
+              <div className="jox-brand__logo" aria-hidden>{ambulanceOnly ? "🚑" : "📋"}</div>
               <div className="jox-brand__meta">
                 <h1 className="jox-brand__title">
-                  Job Orders <span className="jox-badge">{rows.length} records</span>
+                  {ambulanceOnly ? "Ambulance Lot" : "Job Orders"}{" "}
+                  <span className="jox-badge">
+                    {ambulanceOnly ? `${filtered.length} super urgent` : `${rows.length} records`}
+                  </span>
                 </h1>
                 <div className="jox-brand__sub">
-                  <span className="jox-ico">🔗</span> All JobOrder Data
+                  <span className="jox-ico">{ambulanceOnly ? "⚡" : "🔗"}</span>{" "}
+                  {ambulanceOnly ? "Super Urgent Priority Lots Only" : "All JobOrder Data"}
                 </div>
               </div>
             </div>
@@ -5709,24 +7608,38 @@ const JobOrders = () => {
                       </th>
                     ))}
                     <th className="jox-th jox-th--actions">Actions</th>
+                    {ambulanceOnly && (
+                      <th className="jox-th jox-th--actions">Timeline Report</th>
+                    )}
                   </tr>
                 </thead>
 
                 <tbody>
                   {paged.length === 0 ? (
                     <tr>
-                      <td className="jox-empty" colSpan={VISIBLE_HEADERS.length + 2 /* expander + actions */}>
+                      <td className="jox-empty" colSpan={VISIBLE_HEADERS.length + 2 + (ambulanceOnly ? 1 : 0) /* expander + actions + optional timeline */}>
                         No matching job orders found
                       </td>
                     </tr>
                   ) : (
                     paged.map((r, idx) => {
                       const open = expanded.has(r.__sheetRow);
-                      const colSpanAll = VISIBLE_HEADERS.length + 2;
+                      const colSpanAll = VISIBLE_HEADERS.length + 2 + (ambulanceOnly ? 1 : 0);
+                      const prioLevel = normalizePriority(r["Priority"]);
+                      const isRepeatedRow = String(r["Priority"] || "").toUpperCase().includes("REPEATED");
+                      const rowPriorityClass =
+                        prioLevel === "SUPER URGENT LOT"
+                          ? "jox-tr--super-urgent"
+                          : prioLevel === "HIGH"
+                          ? "jox-tr--high"
+                          : isRepeatedRow
+                          ? "jox-tr--repeated"
+                          : "";
 
-                      return (
+
+          return (
                         <React.Fragment key={r.__sheetRow ?? idx}>
-                          <tr className="jox-tr">
+                          <tr className={`jox-tr ${rowPriorityClass}`}>
                             {/* Expander */}
                             <td className="jox-td jox-td--expander">
                               <button
@@ -5753,34 +7666,27 @@ const JobOrders = () => {
                                 {H === "Job Order No" ? (
                                   <strong style={{ color: "#0f172a", fontWeight: 800 }}>{r[H] || "—"}</strong>
                                 ) : H === "Lot Number" ? (
-                                  <strong style={{ color: "#1d4ed8", fontWeight: 700 }}>{r[H] || "—"}</strong>
+                                  <span style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "4px" }}>
+                                    <strong style={{ color: prioLevel === "SUPER URGENT LOT" ? "#991b1b" : prioLevel === "HIGH" ? "#92400e" : isRepeatedRow ? "#6b21a8" : "#1d4ed8", fontWeight: 800 }}>
+                                      {r[H] || "—"}
+                                    </strong>
+                                    {prioLevel === "SUPER URGENT LOT" && (
+                                      <span className="jox-prio-pill jox-prio-pill--super">⚡ SUPER URGENT</span>
+                                    )}
+                                    {prioLevel === "HIGH" && (
+                                      <span className="jox-prio-pill jox-prio-pill--high">HIGH</span>
+                                    )}
+                                    {isRepeatedRow && (
+                                      <span className="jox-prio-pill jox-prio-pill--repeated">REPEAT</span>
+                                    )}
+                                  </span>
                                 ) : H === "Priority" ? (
                                   (() => {
-                                    const priorityValue = r["Priority"] || "";
-                                    const priorityStr = priorityValue.toString();
-                                    const priorityUpper = priorityStr.toUpperCase();
-
-                                    // Check if it's a repeated lot (contains REPEATED or LOT_REPEATED)
-                                    const isRepeatedLot = priorityUpper.includes("REPEATED") ||
-                                      priorityUpper.includes("LOT_REPEATED");
-
-                                    // If it's a repeated lot, show empty/dash
-                                    if (isRepeatedLot) {
-                                      return <span className="jox-prio" style={{ background: "transparent", border: "none" }}>—</span>;
-                                    }
-
-                                    // For regular priorities, show the badge
-                                    // First, normalize to get HIGH/MEDIUM/LOW
-                                    let lvl = "";
-                                    if (priorityUpper.startsWith("H")) lvl = "HIGH";
-                                    else if (priorityUpper.startsWith("M")) lvl = "MEDIUM";
-                                    else if (priorityUpper.startsWith("L")) lvl = "LOW";
-                                    else lvl = "";
-
+                                    const lvl = normalizePriority(r["Priority"]);
                                     if (lvl) {
                                       return <span className={priorityClass(lvl)}>{lvl}</span>;
                                     }
-                                    return <span className="jox-prio">—</span>;
+                                    return <span className="jox-prio" style={{ background: "transparent", border: "none" }}>—</span>;
                                   })()
                                 ) : H === "FULL BAJU" ? (
                                   (() => {
@@ -5810,7 +7716,8 @@ const JobOrders = () => {
                                 const hasExistingSuccessfulPdf = generatedLots.has(lotNumber);
 
                                 if (hasExistingSuccessfulPdf) {
-                                  return (
+
+          return (
                                     <span className="jox-status-badge jox-status-badge--success" title="PDF already successfully generated for this Lot Number">
                                       <span className="jox-ico">✅</span> Already Generated
                                     </span>
@@ -5830,7 +7737,8 @@ const JobOrders = () => {
                                   titleMessage = "Download PDF of this Job Order";
                                 }
 
-                                return (
+
+          return (
                                   <button
                                     className="jox-btn"
                                     onClick={() => hasLot && generatePdf(r)}
@@ -5843,6 +7751,49 @@ const JobOrders = () => {
                                 );
                               })()}
                             </td>
+
+                            {ambulanceOnly && (
+                              <td className="jox-td jox-td--actions">
+                                {(() => {
+                                  const lotKey = String(r["Lot Number"] ?? "").trim();
+                                  const saved = lotKey ? savedTimelinesByLot[lotKey] : null;
+                                  if (saved) {
+
+          return (
+                                      <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap", justifyContent: "center" }}>
+                                        <button
+                                          className="jox-btn jox-btn--sm"
+                                          onClick={() => downloadSavedTimelinePdf(saved)}
+                                          title={`Download saved PDF (${saved.pdf_filename || "Timeline"})`}
+                                        >
+                                          <span className="jox-ico">⬇️</span>
+                                          <span>Download PDF</span>
+                                        </button>
+                                        <button
+                                          className="jox-btn jox-btn--light jox-btn--sm"
+                                          onClick={() => openTimelineModal(r, saved)}
+                                          title="Edit existing timeline & re-save PDF"
+                                        >
+                                          <span className="jox-ico">✏️</span>
+                                          <span>Edit Timeline</span>
+                                        </button>
+                                      </div>
+                                    );
+                                  }
+
+          return (
+                                    <button
+                                      className="jox-btn jox-btn--light"
+                                      onClick={() => openTimelineModal(r)}
+                                      title="Fill department timeline & download Timeline Report PDF"
+                                    >
+                                      <span className="jox-ico">📊</span>
+                                      <span>Create Timeline Report</span>
+                                    </button>
+                                  );
+                                })()}
+                              </td>
+                            )}
                           </tr>
 
                           {/* Details row */}
@@ -5854,7 +7805,8 @@ const JobOrders = () => {
                                     if (H === "Image URL") {
                                       const raw = r[H];
                                       const has = !!(raw && raw.toString().trim());
-                                      return (
+
+          return (
                                         <div key={H} className="jox-detail__item">
                                           <div className="jox-detail__label">{H}</div>
                                           <div className="jox-detail__value">
@@ -5879,28 +7831,9 @@ const JobOrders = () => {
                                       );
                                     }
                                     if (H === "Priority") {
-                                      const priorityValue = r["Priority"] || "";
-                                      const priorityUpper = priorityValue.toString().toUpperCase();
-                                      const isRepeatedLot = priorityUpper.includes("REPEATED") ||
-                                        priorityUpper.includes("LOT_REPEATED");
+                                      const lvl = normalizePriority(r["Priority"]);
 
-                                      if (isRepeatedLot) {
-                                        return (
-                                          <div key={H} className="jox-detail__item">
-                                            <div className="jox-detail__label">{H}</div>
-                                            <div className="jox-detail__value">—</div>
-                                          </div>
-                                        );
-                                      }
-
-                                      // For regular priorities
-                                      let lvl = "";
-                                      if (priorityUpper.startsWith("H")) lvl = "HIGH";
-                                      else if (priorityUpper.startsWith("M")) lvl = "MEDIUM";
-                                      else if (priorityUpper.startsWith("L")) lvl = "LOW";
-                                      else lvl = "";
-
-                                      return (
+          return (
                                         <div key={H} className="jox-detail__item">
                                           <div className="jox-detail__label">{H}</div>
                                           <div className="jox-detail__value">
@@ -5911,7 +7844,8 @@ const JobOrders = () => {
                                     }
                                     if (H === "Lot Number") return null; // already visible
                                     if (H === "Shade") {
-                                      return (
+
+          return (
                                         <div key={H} className="jox-detail__item" style={{ background: "#eff6ff", borderColor: "#93c5fd" }}>
                                           <div className="jox-detail__label" style={{ color: "#1d4ed8" }}>🎨 {H}</div>
                                           <div className="jox-detail__value" style={{ fontWeight: 700, color: "#1e40af" }}>
@@ -5920,7 +7854,8 @@ const JobOrders = () => {
                                         </div>
                                       );
                                     }
-                                    return (
+
+          return (
                                       <div key={H} className="jox-detail__item">
                                         <div className="jox-detail__label">{H}</div>
                                         <div className="jox-detail__value">{formatCell(H, r[H]) || "—"}</div>
@@ -5987,6 +7922,892 @@ const JobOrders = () => {
             </div>
           </>
         )}
+
+        {/* ===== Full-Page Professional Timeline Report Workspace ===== */}
+        {timelineModal.open && timelineModal.row && (() => {
+          const tRow = timelineModal.row;
+          const totalDepts = timelineModal.stages.length;
+          const assignedSupervisors = timelineModal.stages.filter((s) => String(s.responsiblePerson || "").trim()).length;
+          const completedCount = timelineModal.stages.filter((s) => s.status === "Completed").length;
+          const inProgressCount = timelineModal.stages.filter((s) => s.status === "In Progress").length;
+          const totalPlannedDays = computeOverallTimelineDays(timelineModal.stages);
+
+          const statusColors = {
+            Pending: { bg: "#fef3c7", color: "#92400e", border: "#fcd34d" },
+            "In Progress": { bg: "#dbeafe", color: "#1e40af", border: "#93c5fd" },
+            Completed: { bg: "#dcfce7", color: "#166534", border: "#86efac" },
+            "On Hold": { bg: "#fee2e2", color: "#991b1b", border: "#fca5a5" },
+            "N/A": { bg: "#f1f5f9", color: "#475569", border: "#cbd5e1" },
+          };
+
+          const fabSup = String(tRow["FABRIC_SUPERVISOR"] || "").trim().toUpperCase();
+          const baseSups =
+            supervisorOptions.length > 0
+              ? supervisorOptions
+              : [
+                  { label: "MONU MASTER JI", sublabel: "CUTTING" },
+                  { label: "ASLAM MASTER JI", sublabel: "EMBROIDERY" },
+                  { label: "RAHUL MASTER", sublabel: "PRINTING" },
+                  { label: "SHYAM SUNDAR", sublabel: "STITCHING" },
+                  { label: "VARUN JI", sublabel: "ADMIN" },
+                  { label: "MOHIT JI", sublabel: "ADMIN" },
+                ];
+          const supervisorSelectOptions =
+            fabSup && !baseSups.some((b) => b.label === fabSup)
+              ? [...baseSups, { label: fabSup, sublabel: "FABRIC" }]
+              : baseSups;
+
+          const departmentSelectOptions = Array.from(
+            new Set([
+              "CUTTING",
+              "EMBROIDERY",
+              "PRINTING",
+              "STITCHING",
+              "CHECKING",
+              "PACKING",
+              "READY TO DISPATCH",
+              ...departmentOptions.filter((d) => !["ADMIN", "CRM", "MANAGER"].includes(String(d || "").trim().toUpperCase())),
+            ].filter(Boolean))
+          );
+
+          const getSupervisorsForDepartment = (deptName) => {
+            const d = String(deptName || "").trim().toUpperCase();
+            if (!d) return supervisorSelectOptions;
+            const aliases = new Set([d]);
+            if (d === "OVERLOCK" || d === "OVELOCK") {
+              aliases.add("OVERLOCK");
+              aliases.add("OVELOCK");
+            }
+            if (d === "CHECKING" || d === "QUALITY") {
+              aliases.add("CHECKING");
+              aliases.add("QUALITY");
+            }
+            if (d === "EMBROIDERY" || d === "EMB") {
+              aliases.add("EMBROIDERY");
+              aliases.add("EMB");
+            }
+            const matched = supervisorSelectOptions.filter((opt) =>
+              aliases.has(String(opt.sublabel || "").trim().toUpperCase())
+            );
+            return matched;
+          };
+
+
+          return (
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 9999,
+                background: "#f1f5f9",
+                overflowY: "auto",
+                fontFamily: "inherit",
+              }}
+            >
+
+              {/* Sticky Top Command Bar */}
+              <div
+                style={{
+                  position: "sticky",
+                  top: 0,
+                  zIndex: 20,
+                  background: "linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)",
+                  color: "#ffffff",
+                  padding: "14px 28px",
+                  boxShadow: "0 4px 20px rgba(15, 23, 42, 0.22)",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "14px", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => setTimelineModal((prev) => ({ ...prev, open: false }))}
+                    style={{
+                      background: "rgba(255,255,255,0.14)",
+                      color: "#ffffff",
+                      border: "1px solid rgba(255,255,255,0.28)",
+                      borderRadius: "10px",
+                      padding: "8px 14px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    ← Back to Lots
+                  </button>
+
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                      <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 800, letterSpacing: "-0.01em" }}>
+                        📊 Production Timeline & Supervisor Plan
+                      </h2>
+                      <span
+                        style={{
+                          background: "#dc2626",
+                          color: "#ffffff",
+                          padding: "3px 10px",
+                          borderRadius: "999px",
+                          fontSize: "0.72rem",
+                          fontWeight: 800,
+                          letterSpacing: "0.05em",
+                        }}
+                      >
+                        ⚡ SUPER URGENT
+                      </span>
+                      <span
+                        style={{
+                          background: "rgba(255,255,255,0.16)",
+                          color: "#e2e8f0",
+                          padding: "3px 10px",
+                          borderRadius: "8px",
+                          fontSize: "0.78rem",
+                          fontWeight: 700,
+                        }}
+                      >
+                        Lot {tRow["Lot Number"] || "—"} • {tRow["Job Order No"] || "—"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <button
+                    type="button"
+                    onClick={addTimelineStage}
+                    style={{
+                      background: "rgba(255,255,255,0.14)",
+                      color: "#ffffff",
+                      border: "1px solid rgba(255,255,255,0.28)",
+                      borderRadius: "10px",
+                      padding: "9px 14px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    + Add Department
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(timelineBusyId)}
+                    onClick={downloadTimelinePdf}
+                    style={{
+                      background: "linear-gradient(135deg, #2563eb, #3b82f6)",
+                      color: "#ffffff",
+                      border: "1px solid #60a5fa",
+                      borderRadius: "10px",
+                      padding: "9px 18px",
+                      fontWeight: 800,
+                      cursor: timelineBusyId ? "not-allowed" : "pointer",
+                      boxShadow: "0 4px 14px rgba(37, 99, 235, 0.4)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "8px",
+                    }}
+                  >
+                    <span>{timelineBusyId ? "⏳" : "📄"}</span>
+                    <span>{timelineBusyId ? "Generating PDF…" : "Download Timeline Report PDF"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Full-Page Body Container */}
+              <div style={{ width: "100%", boxSizing: "border-box", padding: "18px 24px 44px", display: "flex", flexDirection: "column", gap: "18px" }}>
+                {/* SOP Objective, Rules & Governance Card */}
+                <div
+                  style={{
+                    background: "linear-gradient(135deg, #fffbeb 0%, #ffffff 55%, #fef2f2 100%)",
+                    borderRadius: "16px",
+                    border: "1.5px solid #f59e0b",
+                    boxShadow: "0 4px 16px rgba(217, 119, 6, 0.08)",
+                    padding: "16px 22px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "14px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
+                    <div>
+                      <div style={{ fontSize: "0.75rem", fontWeight: 900, letterSpacing: "0.06em", color: "#b45309", textTransform: "uppercase" }}>
+                        MOHIT HOSIERY • STANDARD OPERATING PROCEDURE (SOP)
+                      </div>
+                      <h3 style={{ margin: "2px 0 4px", fontSize: "1.02rem", fontWeight: 800, color: "#0f172a" }}>
+                        Ambulance / Urgent Lot Management System — {timelineModal.lotType}
+                      </h3>
+                      <p style={{ margin: 0, fontSize: "0.84rem", color: "#334155", lineHeight: 1.45 }}>
+                        <strong>Objective:</strong> Har urgent lot ko ek separate project ki tarah manage karna, jisme{" "}
+                        <strong>Cutting se Ready to Dispatch</strong> tak har process ki fixed timeline, responsible person aur daily follow-up ensure ho.{" "}
+                        <span style={{ color: "#b91c1c", fontWeight: 700 }}>Kisi bhi condition mein urgent lot delay nahi hona chahiye.</span>
+                      </p>
+                    </div>
+                    <span
+                      style={{
+                        background: timelineModal.approvalStatus === "Approved & Signed by Mohit Sir" ? "#dcfce7" : "#fee2e2",
+                        color: timelineModal.approvalStatus === "Approved & Signed by Mohit Sir" ? "#166534" : "#991b1b",
+                        border: `1px solid ${timelineModal.approvalStatus === "Approved & Signed by Mohit Sir" ? "#86efac" : "#fca5a5"}`,
+                        borderRadius: "999px",
+                        padding: "5px 12px",
+                        fontSize: "0.76rem",
+                        fontWeight: 800,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {timelineModal.approvalStatus === "Approved & Signed by Mohit Sir" ? "✅ " : "✍️ "}
+                      {timelineModal.approvalStatus}
+                    </span>
+                  </div>
+
+                  {/* SOP 6-Step Checklist */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                      gap: "8px 14px",
+                      background: "rgba(255,255,255,0.85)",
+                      border: "1px solid #fde68a",
+                      borderRadius: "12px",
+                      padding: "10px 14px",
+                      fontSize: "0.79rem",
+                      color: "#1e293b",
+                    }}
+                  >
+                    <div><strong>1. Planning Form:</strong> Order receive hote hi <strong>Deepak Ji</strong>, <strong>Pintu</strong> ke saath Urgent Lot Planning Form fill karenge.</div>
+                    <div><strong>2. Fixed Timeline:</strong> Cutting se Ready to Dispatch tak har process ki expected timeline mention hogi (e.g. Cutting 2d, Emb 2d).</div>
+                    <div><strong>3. Advance Responsibility:</strong> Har process ke liye advance mein responsible persons / supervisors ke names mention honge.</div>
+                    <div><strong>4. Mandatory Sign:</strong> Form <strong>Mohit Sir</strong> se check aur sign karwana mandatory hoga.</div>
+                    <div><strong>5. Dept Notification:</strong> Approval ke baad sabhi concerned persons aur respective departments ko system notification jayegi.</div>
+                    <div><strong>6. Daily Follow-Up:</strong> Regular follow-up <strong>Deepak Ji</strong> lenge (Support: Pintu, Primary Responsibility: Deepak Ji).</div>
+                  </div>
+
+                  {/* Editable SOP Governance Fields */}
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                      gap: "12px",
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: "block", fontSize: "0.7rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", marginBottom: "4px" }}>
+                        Urgent Lot Category
+                      </label>
+                      <select
+                        className="jox-select"
+                        style={{ width: "100%", padding: "7px 10px", fontWeight: 700, borderRadius: "8px" }}
+                        value={timelineModal.lotType}
+                        onChange={(e) => setTimelineModal((prev) => ({ ...prev, lotType: e.target.value }))}
+                      >
+                        <option value="TYPE 1 — URGENT FROM BEGINNING">TYPE 1 — URGENT FROM BEGINNING</option>
+                        <option value="TYPE 2 — MID-PROCESS URGENT">TYPE 2 — MID-PROCESS URGENT</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "0.7rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", marginBottom: "4px" }}>
+                        Form Filled By
+                      </label>
+                      <input
+                        type="text"
+                        className="jox-input"
+                        style={{ width: "100%", padding: "7px 10px", fontWeight: 700, borderRadius: "8px" }}
+                        value={timelineModal.filledBy}
+                        onChange={(e) => setTimelineModal((prev) => ({ ...prev, filledBy: e.target.value.toUpperCase() }))}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "0.7rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", marginBottom: "4px" }}>
+                        Primary Follow-Up Responsibility
+                      </label>
+                      <input
+                        type="text"
+                        className="jox-input"
+                        style={{ width: "100%", padding: "7px 10px", fontWeight: 700, borderRadius: "8px" }}
+                        value={timelineModal.primaryFollowUp}
+                        onChange={(e) => setTimelineModal((prev) => ({ ...prev, primaryFollowUp: e.target.value.toUpperCase() }))}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "0.7rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", marginBottom: "4px" }}>
+                        Support Follow-Up
+                      </label>
+                      <input
+                        type="text"
+                        className="jox-input"
+                        style={{ width: "100%", padding: "7px 10px", fontWeight: 700, borderRadius: "8px" }}
+                        value={timelineModal.supportFollowUp}
+                        onChange={(e) => setTimelineModal((prev) => ({ ...prev, supportFollowUp: e.target.value.toUpperCase() }))}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: "0.7rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", marginBottom: "4px" }}>
+                        Mandatory Approval (Mohit Sir)
+                      </label>
+                      <select
+                        className="jox-select"
+                        style={{ width: "100%", padding: "7px 10px", fontWeight: 700, borderRadius: "8px" }}
+                        value={timelineModal.approvalStatus}
+                        onChange={(e) => setTimelineModal((prev) => ({ ...prev, approvalStatus: e.target.value }))}
+                      >
+                        <option value="Pending Mohit Sir Sign">Pending Mohit Sir Sign</option>
+                        <option value="Approved & Signed by Mohit Sir">Approved & Signed by Mohit Sir</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                {/* Executive Lot Passport Card */}
+                <div
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "16px",
+                    border: "1px solid #cbd5e1",
+                    boxShadow: "0 4px 16px rgba(15, 23, 42, 0.05)",
+                    padding: "18px 22px",
+                  }}
+                >
+                  <div style={{ fontSize: "0.78rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", color: "#475569", marginBottom: "12px" }}>
+                    Lot & Order Passport
+                  </div>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                      gap: "12px 18px",
+                    }}
+                  >
+                    {[
+                      ["Party Name", tRow["Party Name"]],
+                      ["Brand", tRow["Brand"]],
+                      ["Fabric", tRow["Fabric"]],
+                      ["Garment Type", tRow["Garment Type"]],
+                      ["Style", tRow["Style"]],
+                      ["Quantity", `${tRow["Quantity"] || "—"} ${tRow["Unit"] || ""}`.trim()],
+                      ["Order Date", formatCell("Date", tRow["Date"])],
+                      ["Pattern", tRow["Pattern"]],
+                      ["Fabric Supervisor", tRow["FABRIC_SUPERVISOR"]],
+                      ["Shade", tRow["Shade"]],
+                    ].map(([label, val]) => (
+                      <div key={label} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "8px 12px" }}>
+                        <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                          {label}
+                        </div>
+                        <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "#0f172a", marginTop: "2px", wordBreak: "break-word" }}>
+                          {val || "—"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Timeline KPI Strip */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                    gap: "14px",
+                  }}
+                >
+                  <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "14px", padding: "14px 18px", borderLeft: "5px solid #2563eb" }}>
+                    <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>Total Departments</div>
+                    <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>{totalDepts} Stages</div>
+                  </div>
+                  <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "14px", padding: "14px 18px", borderLeft: "5px solid #7c3aed" }}>
+                    <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>Supervisors Assigned</div>
+                    <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>{assignedSupervisors} / {totalDepts}</div>
+                  </div>
+                  <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "14px", padding: "14px 18px", borderLeft: "5px solid #16a34a" }}>
+                    <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>Dates Scheduled</div>
+                    <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>
+                      {timelineModal.stages.filter((s) => s.startDate && s.targetDate).length} / {totalDepts}
+                    </div>
+                  </div>
+                  <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: "14px", padding: "14px 18px", borderLeft: "5px solid #d97706" }}>
+                    <div style={{ fontSize: "0.74rem", fontWeight: 800, color: "#64748b", textTransform: "uppercase" }}>Total Planned Days</div>
+                    <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#0f172a", marginTop: "4px" }}>{totalPlannedDays} Days</div>
+                  </div>
+                </div>
+
+                {/* 2-Column Split: Timeline Table (Left) + Reference Image (Right) */}
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(0, 1fr) 340px",
+                    gap: "18px",
+                    alignItems: "start",
+                  }}
+                >
+                  {/* Left Column: Department Supervisor & Timeline Table */}
+                  <div
+                    style={{
+                      background: "#ffffff",
+                      borderRadius: "16px",
+                      border: "1px solid #cbd5e1",
+                      boxShadow: "0 4px 16px rgba(15, 23, 42, 0.05)",
+                      padding: "18px 20px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "12px",
+                      minWidth: 0,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 800, color: "#0f172a" }}>
+                          Department-Wise Supervisor & Schedule Assignment
+                        </h3>
+                        <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "2px" }}>
+                          Define the responsible supervisor and start/target dates for every department.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="jox-btn jox-btn--light jox-btn--sm"
+                        onClick={addTimelineStage}
+                      >
+                        + Add Department
+                      </button>
+                    </div>
+
+                    <div style={{ overflowX: "auto", border: "1px solid #cbd5e1", borderRadius: "12px" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.84rem", minWidth: "880px" }}>
+                        <thead>
+                          <tr style={{ background: "#0f172a", color: "#ffffff", textAlign: "left" }}>
+                            <th style={{ padding: "10px 8px", width: "44px", textAlign: "center" }}>#</th>
+                            <th style={{ padding: "10px 10px", minWidth: "135px" }}>Department</th>
+                            <th style={{ padding: "10px 10px", minWidth: "170px" }}>Supervisor (Responsible)</th>
+                            <th style={{ padding: "10px 10px", minWidth: "140px" }}>Start / Issue Date</th>
+                            <th style={{ padding: "10px 10px", minWidth: "135px" }}>Target / End Date</th>
+                            <th style={{ padding: "10px 8px", width: "70px", textAlign: "center" }}>Days</th>
+                            <th style={{ padding: "10px 10px", minWidth: "150px" }}>Notes</th>
+                            <th style={{ padding: "10px 6px", width: "42px" }}></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {timelineModal.stages.map((st, idx) => {
+                            const sc = statusColors[st.status] || statusColors.Pending;
+
+          return (
+                              <tr
+                                key={idx}
+                                style={{
+                                  borderTop: "1px solid #e2e8f0",
+                                  background: idx % 2 === 0 ? "#ffffff" : "#f8fafc",
+                                }}
+                              >
+                                <td style={{ padding: "8px 8px", textAlign: "center", borderLeft: `4px solid ${sc.border}` }}>
+                                  <span
+                                    style={{
+                                      display: "inline-grid",
+                                      placeItems: "center",
+                                      width: "26px",
+                                      height: "26px",
+                                      borderRadius: "7px",
+                                      background: "#0f172a",
+                                      color: "#ffffff",
+                                      fontWeight: 800,
+                                      fontSize: "0.75rem",
+                                    }}
+                                  >
+                                    {String(idx + 1).padStart(2, "0")}
+                                  </span>
+                                </td>
+                                <td style={{ padding: "7px 8px" }}>
+                                  <SearchableSelect
+                                    value={st.department}
+                                    onChange={(val) => updateTimelineStage(idx, "department", val)}
+                                    options={departmentSelectOptions}
+                                    placeholder="Select department..."
+                                    searchPlaceholder="🔍 Search department..."
+                                    fontWeight={700}
+                                  />
+                                </td>
+                                <td style={{ padding: "7px 8px" }}>
+                                  <SearchableSelect
+                                    value={st.responsiblePerson || ""}
+                                    onChange={(val) => updateTimelineStage(idx, "responsiblePerson", val)}
+                                    options={getSupervisorsForDepartment(st.department)}
+                                    placeholder="Select supervisor..."
+                                    searchPlaceholder="🔍 Search name or dept..."
+                                    fontWeight={600}
+                                  />
+                                </td>
+                                <td style={{ padding: "7px 8px" }}>
+                                  <input
+                                    type="date"
+                                    className="jox-input"
+                                    style={{ width: "100%", padding: "5px 7px", borderRadius: "8px" }}
+                                    value={st.startDate}
+                                    onChange={(e) => updateTimelineStage(idx, "startDate", e.target.value)}
+                                  />
+                                </td>
+                                <td style={{ padding: "7px 8px" }}>
+                                  <input
+                                    type="date"
+                                    className="jox-input"
+                                    style={{ width: "100%", padding: "5px 7px", borderRadius: "8px" }}
+                                    value={st.targetDate}
+                                    onChange={(e) => updateTimelineStage(idx, "targetDate", e.target.value)}
+                                  />
+                                </td>
+                                <td style={{ padding: "7px 6px" }}>
+                                  <input
+                                    type="text"
+                                    className="jox-input"
+                                    style={{ width: "100%", padding: "6px 6px", textAlign: "center", fontWeight: 700, borderRadius: "8px" }}
+                                    value={st.days}
+                                    placeholder="0"
+                                    onChange={(e) => updateTimelineStage(idx, "days", e.target.value)}
+                                  />
+                                </td>
+                                <td style={{ padding: "7px 8px" }}>
+                                  <input
+                                    type="text"
+                                    className="jox-input"
+                                    style={{ width: "100%", padding: "6px 8px", borderRadius: "8px" }}
+                                    value={st.notes}
+                                    placeholder="Notes..."
+                                    onChange={(e) => updateTimelineStage(idx, "notes", e.target.value)}
+                                  />
+                                </td>
+                                <td style={{ padding: "7px 6px", textAlign: "center" }}>
+                                  {timelineModal.stages.length > 1 && (
+                                    <button
+                                      type="button"
+                                      className="jox-btn jox-btn--ghost jox-btn--sm"
+                                      title="Remove department"
+                                      onClick={() => removeTimelineStage(idx)}
+                                    >
+                                      🗑️
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Right Column: Reference Image Card */}
+                  {(() => {
+                    const rawImgUrl = String(tRow["Image URL"] || "").trim();
+                    const driveId = rawImgUrl ? extractDriveFileId(rawImgUrl) : "";
+                    const imgSrc = driveId
+                      ? `https://drive.google.com/thumbnail?id=${driveId}&sz=w1000`
+                      : rawImgUrl;
+
+
+          return (
+                      <div
+                        style={{
+                          position: "sticky",
+                          top: "82px",
+                          background: "#ffffff",
+                          borderRadius: "16px",
+                          border: "1px solid #cbd5e1",
+                          boxShadow: "0 4px 16px rgba(15, 23, 42, 0.05)",
+                          padding: "16px 18px",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "12px",
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                          <span style={{ fontWeight: 800, fontSize: "0.92rem", color: "#0f172a" }}>
+                            🖼️ Reference Image
+                          </span>
+                          {rawImgUrl && (
+                            <button
+                              type="button"
+                              className="jox-btn jox-btn--light jox-btn--sm"
+                              onClick={() =>
+                                setPreview({
+                                  open: true,
+                                  src: getEmbeddableImageSrc(rawImgUrl),
+                                  alt: `Image • Lot ${tRow["Lot Number"] || ""}`,
+                                })
+                              }
+                            >
+                              🔍 Full View
+                            </button>
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            width: "100%",
+                            minHeight: "280px",
+                            maxHeight: "420px",
+                            background: "#f8fafc",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "12px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            overflow: "hidden",
+                            padding: "8px",
+                          }}
+                        >
+                          {driveId ? (
+                            <iframe
+                              src={getEmbeddableImageSrc(rawImgUrl)}
+                              title={`Lot ${tRow["Lot Number"] || ""} reference`}
+                              style={{
+                                width: "100%",
+                                height: "380px",
+                                border: "none",
+                                borderRadius: "8px",
+                                background: "#ffffff",
+                              }}
+                              allow="fullscreen"
+                            />
+                          ) : imgSrc ? (
+                            <img
+                              src={imgSrc}
+                              alt={`Lot ${tRow["Lot Number"] || ""} reference`}
+                              style={{
+                                width: "100%",
+                                maxHeight: "400px",
+                                objectFit: "contain",
+                                borderRadius: "8px",
+                              }}
+                            />
+                          ) : (
+                            <div style={{ textAlign: "center", color: "#94a3b8", fontSize: "0.84rem", padding: "20px" }}>
+                              <div style={{ fontSize: "2rem", marginBottom: "6px" }}>🖼️</div>
+                              No reference image attached for this lot.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Accessory Planning & Tracking Card */}
+                <div
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "16px",
+                    border: "1px solid #cbd5e1",
+                    boxShadow: "0 4px 16px rgba(15, 23, 42, 0.05)",
+                    padding: "18px 20px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "12px",
+                  }}
+                >
+                  <datalist id="jox-accessory-list">
+                    {(accessoryOptions.length > 0
+                      ? accessoryOptions
+                      : [
+                          "Collar",
+                          "Bone",
+                          "Tape / Lace",
+                          "Bottom Rib",
+                          "Zip",
+                          "Sticker",
+                          "Button",
+                          "Elastic",
+                          "Drawstring",
+                          "Label / Tag",
+                          "Patch / Logo",
+                          "Polybag",
+                        ]
+                    ).map((opt) => (
+                      <option key={opt} value={opt} />
+                    ))}
+                  </datalist>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: 800, color: "#0f172a" }}>
+                        🧵 Accessory Planning & Tracking
+                      </h3>
+                      <div style={{ fontSize: "0.82rem", color: "#64748b", marginTop: "2px" }}>
+                        Define who places out-of-stock accessory orders and who collects & bunches material (Pooja).
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <label style={{ fontSize: "0.72rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", whiteSpace: "nowrap" }}>
+                          Order / Purchase Resp.:
+                        </label>
+                        <div style={{ width: "200px" }}>
+                          <SearchableSelect
+                            value={timelineModal.accessoryOrderSupervisor || ""}
+                            onChange={(val) => setTimelineModal((prev) => ({ ...prev, accessoryOrderSupervisor: val }))}
+                            options={supervisorSelectOptions}
+                            placeholder="Select person..."
+                            searchPlaceholder="🔍 Search name or dept..."
+                          />
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <label style={{ fontSize: "0.72rem", fontWeight: 800, color: "#475569", textTransform: "uppercase", whiteSpace: "nowrap" }}>
+                          Collection & Bunching:
+                        </label>
+                        <div style={{ width: "185px" }}>
+                          <SearchableSelect
+                            value={timelineModal.accessorySupervisor || ""}
+                            onChange={(val) => setTimelineModal((prev) => ({ ...prev, accessorySupervisor: val }))}
+                            options={supervisorSelectOptions}
+                            placeholder="Pooja"
+                            searchPlaceholder="🔍 Search name or dept..."
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="jox-btn jox-btn--light jox-btn--sm"
+                        onClick={addTimelineAccessory}
+                      >
+                        + Add Accessory
+                      </button>
+                    </div>
+                  </div>
+
+                  <div style={{ overflowX: "auto", border: "1px solid #cbd5e1", borderRadius: "12px" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.84rem", minWidth: "640px" }}>
+                      <thead>
+                        <tr style={{ background: "#0f172a", color: "#ffffff", textAlign: "left" }}>
+                          <th style={{ padding: "10px 8px", width: "44px", textAlign: "center" }}>#</th>
+                          <th style={{ padding: "10px 10px", minWidth: "200px" }}>Accessory Name</th>
+                          <th style={{ padding: "10px 10px", minWidth: "170px" }}>Qty / Pcs</th>
+                          <th style={{ padding: "10px 10px", minWidth: "220px" }}>Notes</th>
+                          <th style={{ padding: "10px 6px", width: "42px" }}></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(timelineModal.accessories || []).map((acc, idx) => (
+                          <tr
+                            key={idx}
+                            style={{
+                              borderTop: "1px solid #e2e8f0",
+                              background: idx % 2 === 0 ? "#ffffff" : "#f8fafc",
+                            }}
+                          >
+                            <td style={{ padding: "8px 8px", textAlign: "center" }}>
+                              <span
+                                style={{
+                                  display: "inline-grid",
+                                  placeItems: "center",
+                                  width: "26px",
+                                  height: "26px",
+                                  borderRadius: "7px",
+                                  background: "#0f172a",
+                                  color: "#ffffff",
+                                  fontWeight: 800,
+                                  fontSize: "0.75rem",
+                                }}
+                              >
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                            </td>
+                            <td style={{ padding: "7px 8px" }}>
+                              <input
+                                type="text"
+                                list="jox-accessory-list"
+                                className="jox-input"
+                                style={{ width: "100%", padding: "6px 8px", fontWeight: 700, borderRadius: "8px" }}
+                                value={acc.name}
+                                placeholder="Select or type accessory..."
+                                onChange={(e) => updateTimelineAccessory(idx, "name", e.target.value)}
+                              />
+                            </td>
+                            <td style={{ padding: "7px 8px" }}>
+                              <input
+                                type="text"
+                                className="jox-input"
+                                style={{ width: "100%", padding: "6px 8px", borderRadius: "8px" }}
+                                value={acc.qtySpec}
+                                placeholder="e.g. 500 pcs"
+                                onChange={(e) => updateTimelineAccessory(idx, "qtySpec", e.target.value)}
+                              />
+                            </td>
+                            <td style={{ padding: "7px 8px" }}>
+                              <input
+                                type="text"
+                                className="jox-input"
+                                style={{ width: "100%", padding: "6px 8px", borderRadius: "8px" }}
+                                value={acc.notes}
+                                placeholder="Notes..."
+                                onChange={(e) => updateTimelineAccessory(idx, "notes", e.target.value)}
+                              />
+                            </td>
+                            <td style={{ padding: "7px 6px", textAlign: "center" }}>
+                              {(timelineModal.accessories || []).length > 1 && (
+                                <button
+                                  type="button"
+                                  className="jox-btn jox-btn--ghost jox-btn--sm"
+                                  title="Remove accessory"
+                                  onClick={() => removeTimelineAccessory(idx)}
+                                >
+                                  🗑️
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Overall Remarks & Actions Card */}
+                <div
+                  style={{
+                    background: "#ffffff",
+                    borderRadius: "16px",
+                    border: "1px solid #cbd5e1",
+                    boxShadow: "0 4px 16px rgba(15, 23, 42, 0.05)",
+                    padding: "18px 22px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "14px",
+                  }}
+                >
+                  <div>
+                    <label style={{ display: "block", fontWeight: 800, fontSize: "0.86rem", marginBottom: "6px", color: "#0f172a" }}>
+                      Overall Timeline Remarks & Priority Instructions
+                    </label>
+                    <textarea
+                      className="jox-input"
+                      rows={3}
+                      style={{ width: "100%", padding: "10px 12px", resize: "vertical", borderRadius: "10px" }}
+                      value={timelineModal.remarks}
+                      placeholder="Enter overall timeline instructions, escalation notes, or delivery commitments..."
+                      onChange={(e) => setTimelineModal((prev) => ({ ...prev, remarks: e.target.value.toUpperCase() }))}
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px", paddingTop: "6px" }}>
+                    <button
+                      type="button"
+                      className="jox-btn jox-btn--ghost"
+                      onClick={() => setTimelineModal((prev) => ({ ...prev, open: false }))}
+                    >
+                      Cancel & Return
+                    </button>
+                    <button
+                      type="button"
+                      className="jox-btn"
+                      disabled={Boolean(timelineBusyId)}
+                      onClick={downloadTimelinePdf}
+                    >
+                      <span className="jox-ico">{timelineBusyId ? <span className="jox-btn-spinner" /> : "📄"}</span>
+                      <span>{timelineBusyId ? "Generating PDF…" : "Download Timeline Report PDF"}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ===== Modal Preview ===== */}
         {preview.open && (

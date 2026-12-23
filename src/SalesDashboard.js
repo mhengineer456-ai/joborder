@@ -103,7 +103,7 @@ const PIPELINE_STAGES = [
 
 const getCardStage = (cardId) => {
   if ([1, 2, 3, 16, 17, 18, 22].includes(cardId)) return 'sales_planning';
-  if ([4, 6, 7, 8, 11, 12, 23].includes(cardId)) return 'material_cutting';
+  if ([4, 6, 7, 8, 11, 12, 23, 25].includes(cardId)) return 'material_cutting';
   if ([9, 10, 13, 14, 19, 21].includes(cardId)) return 'embellish_processing';
   return 'logistics_reference';
 };
@@ -149,9 +149,9 @@ const CARDS = [
   { id: 3, icon: 'FiGrid', title: 'All Orders', description: 'Complete order management system', path: '/all-order-details', category: 'Orders', priority: 'low', stats: '156 total', trend: '-3%' },
   { id: 7, icon: 'FiClipboard', title: 'Cutting Job Order', description: 'Create cutting job orders with precision', path: '/job-order-form', category: 'Cutting', priority: 'high', stats: '5 today', trend: '+8%' },
   { id: 8, icon: 'FiList', title: 'All Cutting Jobs', description: 'Manage all cutting orders efficiently', path: '/all-job-orders', category: 'Cutting', priority: 'medium', stats: '42 active', trend: '+2%' },
+  { id: 25, icon: 'FiActivity', title: 'Ambulance Lot', description: 'Super Urgent priority lots requiring immediate action', path: '/ambulance-lots', category: 'Cutting', priority: 'critical', stats: 'Super Urgent', trend: 'Priority' },
   { id: 24, icon: 'FiZap', title: 'Admin Panel', description: 'Centralized admin control center for all modules, users & registries', path: '/admin', category: 'Cutting', priority: 'critical', stats: 'Admin Hub', trend: 'Control', adminOnly: true },
   { id: 22, icon: 'FiEdit', title: 'Job Order Amendment', description: 'Modify cutting job orders with change tracking', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Audit', adminOnly: true },
-  { id: 23, icon: 'FiEdit', title: 'Update JobOrder', description: 'Update existing cutting job order details', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Update', adminOnly: true },
   { id: 9, icon: 'FiScissors', title: 'Embroidery Challan', description: 'Embroidery order management & issues', path: '/embroidery-challan', category: 'Embroidery', priority: 'medium', stats: '15 pending', trend: '-5%' },
   { id: 10, icon: 'FiPrinter', title: 'Printing Challan', description: 'Printing order tracking & gate passes', path: '/printing-challan', category: 'Printing', priority: 'high', stats: '8 today', trend: '+18%' },
   { id: 11, icon: 'FiScissors', title: 'Cutting Details', description: 'Cutting budget & consumption calculator', path: '/cutting-budget', category: 'Cutting', priority: 'low', stats: '3 entries', trend: '0%' },

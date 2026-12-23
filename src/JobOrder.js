@@ -1801,7 +1801,9 @@ const JobOrderForm = () => {
                     <option value="HIGH">HIGH</option>
                     <option value="MEDIUM">MEDIUM</option>
                     <option value="LOW">LOW</option>
+                    <option value="SUPER URGENT LOT">SUPER URGENT LOT</option>
                     <option value="REPEATED_LOT">REPEATED LOT</option>
+                    <option value="Urgency_lot">URGENCY LOT</option>
                   </select>
                   {formData.priority.startsWith("REPEATED_LOT#") && (
                     <div style={styles.lotBadge}>

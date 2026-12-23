@@ -260,6 +260,15 @@ function AppContent() {
         />
 
         <Route
+          path="/ambulance-lots"
+          element={
+            <RequireRole roles={["admin", "production", "sales"]}>
+              <JobOrders ambulanceOnly={true} />
+            </RequireRole>
+          }
+        />
+
+        <Route
           path="/admin"
           element={
             <RequireRole roles={["admin"]}>
