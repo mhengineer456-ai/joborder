@@ -103,7 +103,7 @@ const PIPELINE_STAGES = [
 
 const getCardStage = (cardId) => {
   if ([1, 2, 3, 16, 17, 18, 22].includes(cardId)) return 'sales_planning';
-  if ([4, 6, 7, 8, 11, 12, 23, 25].includes(cardId)) return 'material_cutting';
+  if ([4, 6, 7, 8, 11, 12, 23, 25, 26].includes(cardId)) return 'material_cutting';
   if ([9, 10, 13, 14, 19, 21].includes(cardId)) return 'embellish_processing';
   return 'logistics_reference';
 };
@@ -150,6 +150,7 @@ const CARDS = [
   { id: 7, icon: 'FiClipboard', title: 'Cutting Job Order', description: 'Create cutting job orders with precision', path: '/job-order-form', category: 'Cutting', priority: 'high', stats: '5 today', trend: '+8%' },
   { id: 8, icon: 'FiList', title: 'All Cutting Jobs', description: 'Manage all cutting orders efficiently', path: '/all-job-orders', category: 'Cutting', priority: 'medium', stats: '42 active', trend: '+2%' },
   { id: 25, icon: 'FiActivity', title: 'Ambulance Lot', description: 'Super Urgent priority lots requiring immediate action', path: '/ambulance-lots', category: 'Cutting', priority: 'critical', stats: 'Super Urgent', trend: 'Priority' },
+  { id: 26, icon: 'FiZap', title: 'Mid-Process Urgent', description: 'Convert running lots to Super Urgent (Type 2)', path: '/mid-process-urgent', category: 'Cutting', priority: 'critical', stats: 'Type 2 SOP', trend: 'Urgent' },
   { id: 24, icon: 'FiZap', title: 'Admin Panel', description: 'Centralized admin control center for all modules, users & registries', path: '/admin', category: 'Cutting', priority: 'critical', stats: 'Admin Hub', trend: 'Control', adminOnly: true },
   { id: 22, icon: 'FiEdit', title: 'Job Order Amendment', description: 'Modify cutting job orders with change tracking', path: '/job-order-amendment', category: 'Cutting', priority: 'high', stats: 'Live Edit', trend: 'Audit', adminOnly: true },
   { id: 9, icon: 'FiScissors', title: 'Embroidery Challan', description: 'Embroidery order management & issues', path: '/embroidery-challan', category: 'Embroidery', priority: 'medium', stats: '15 pending', trend: '-5%' },

@@ -42,6 +42,7 @@ import KarigarAssignment from "./KarigarAssignment";
 import IssuePacking from "./KarigarOrder";
 import MaterialRequisitionForm from "./MaterialRequisitionform";
 import Parta from "./Parta";
+import MidProcessUrgentLot from "./MidProcessUrgentLot";
 
 // 👇 IMPORT YOUR NEW COMPONENT HERE
 import CutReadyLots from "./CutReadyLots";
@@ -264,6 +265,15 @@ function AppContent() {
           element={
             <RequireRole roles={["admin", "production", "sales"]}>
               <JobOrders ambulanceOnly={true} />
+            </RequireRole>
+          }
+        />
+
+        <Route
+          path="/mid-process-urgent"
+          element={
+            <RequireRole roles={["admin", "production", "sales"]}>
+              <MidProcessUrgentLot />
             </RequireRole>
           }
         />

@@ -842,6 +842,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
   const [supervisorOptions, setSupervisorOptions] = useState([]);
   const [departmentOptions, setDepartmentOptions] = useState([]);
   const [savedTimelinesByLot, setSavedTimelinesByLot] = useState({});
+  const [midProcessUrgentByLot, setMidProcessUrgentByLot] = useState({});
   const [timelineModal, setTimelineModal] = useState({
     open: false,
     existingId: null,
@@ -1088,7 +1089,38 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     }
   };
 
+  const fetchMidProcessUrgentLots = async () => {
+    const candidates =
+      typeof window !== "undefined" && window.location.hostname === "localhost"
+        ? [
+            "http://localhost:5002/api/timeline/mid-process-urgent",
+            "http://localhost:5000/api/timeline/mid-process-urgent",
+            `${BACKEND_API_URL}/timeline/mid-process-urgent`,
+          ]
+        : [`${BACKEND_API_URL}/timeline/mid-process-urgent`];
+    for (const url of candidates) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const json = await res.json();
+          if (json.ok && Array.isArray(json.data)) {
+            const byLot = {};
+            json.data.forEach((item) => {
+              const k = String(item.lot_number || "").trim();
+              if (k && !byLot[k]) byLot[k] = item;
+            });
+            setMidProcessUrgentByLot(byLot);
+            return;
+          }
+        }
+      } catch {
+        // try next
+      }
+    }
+  };
+
   useEffect(() => {
+    fetchMidProcessUrgentLots();
     if (ambulanceOnly) {
       fetchAccessoryOptions();
       fetchSupervisorOptions();
@@ -1179,7 +1211,25 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     });
     ["PACKING", "READY TO DISPATCH"].forEach(pushDept);
 
-    const defaultStages = orderedDepts.map((dept) => ({
+    const midUrgent = midProcessUrgentByLot[String(row["Lot Number"] || "").trim()] || null;
+    const startStageUpper = midUrgent
+      ? String(midUrgent.current_stage || "").trim().toUpperCase()
+      : "";
+    let finalDepts = orderedDepts;
+    if (startStageUpper) {
+      const idxInOrdered = orderedDepts.indexOf(startStageUpper);
+      if (idxInOrdered >= 0) {
+        finalDepts = orderedDepts.slice(idxInOrdered);
+      } else {
+        const packIdx = orderedDepts.indexOf("PACKING");
+        finalDepts =
+          packIdx >= 0
+            ? [startStageUpper, ...orderedDepts.slice(packIdx)]
+            : [startStageUpper, "PACKING", "READY TO DISPATCH"];
+      }
+    }
+
+    const defaultStages = finalDepts.map((dept) => ({
       department: dept,
       responsiblePerson: "",
       status:
@@ -1194,7 +1244,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
           : "Pending",
       startDate: "",
       targetDate: "",
-      days: dept === "CUTTING" ? "2" : dept === "EMBROIDERY" && row["Emb"] ? "2" : "",
+      days: !midUrgent && dept === "CUTTING" ? "2" : !midUrgent && dept === "EMBROIDERY" && row["Emb"] ? "2" : "",
       notes: "",
     }));
     const initialAccessories = [
@@ -1221,17 +1271,29 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
       initialAccessories.push({ name: "", supervisor: "", targetDate: "", qtySpec: "", notes: "" });
     }
 
+    const midUrgentRemarks = midUrgent
+      ? [
+          midUrgent.urgent_reason ? `TYPE 2 REASON: ${midUrgent.urgent_reason}` : "",
+          midUrgent.special_instructions ? `INSTRUCTIONS: ${midUrgent.special_instructions}` : "",
+          row["Remarks"] ? `JO REMARKS: ${row["Remarks"]}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ")
+      : String(row["Remarks"] || "");
+
     setTimelineModal({
       open: true,
       existingId: null,
       row,
-      lotType: "TYPE 1 — URGENT FROM BEGINNING",
-      filledBy: "Deepak Ji & Pintu",
-      primaryFollowUp: "Deepak Ji",
+      lotType: midUrgent
+        ? `TYPE 2 — MID-PROCESS URGENT${startStageUpper ? ` (FROM ${startStageUpper})` : ""}`
+        : "TYPE 1 — URGENT FROM BEGINNING",
+      filledBy: (midUrgent?.requested_by || "Deepak Ji & Pintu"),
+      primaryFollowUp: (midUrgent?.requested_by || "Deepak Ji"),
       supportFollowUp: "Pintu",
-      approvalBy: "Mohit Sir",
+      approvalBy: (midUrgent?.approved_by || "Mohit Sir"),
       approvalStatus: "Pending Mohit Sir Sign",
-      remarks: String(row["Remarks"] || ""),
+      remarks: midUrgentRemarks,
       stages: defaultStages,
       accessoryOrderSupervisor: "",
       accessorySupervisor: "Pooja",
@@ -2245,7 +2307,11 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     const needle = q.trim().toLowerCase();
 
     return rows.filter((row) => {
-      if (ambulanceOnly && normalizePriority(row["Priority"]) !== "SUPER URGENT LOT") {
+      const rowLotKey = String(row["Lot Number"] ?? "").trim();
+      const isSuperUrgent =
+        normalizePriority(row["Priority"]) === "SUPER URGENT LOT" ||
+        Boolean(rowLotKey && midProcessUrgentByLot[rowLotKey]);
+      if (ambulanceOnly && !isSuperUrgent) {
         return false;
       }
 
@@ -7055,6 +7121,8 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         .jox-th--actions{width:150px;text-align:center}
         .jox-tr:nth-child(even){background:#f8fafc}
         .jox-tr:hover{background:#eff6ff !important;transition:background .15s ease}
+        table.jox-table tbody tr.jox-tr--white td{background:#ffffff !important}
+        table.jox-table tbody tr.jox-tr--white:hover td{background:#f8fafc !important}
         table.jox-table tbody tr.jox-tr--super-urgent td{background:#fee2e2 !important;color:#7f1d1d !important;font-weight:700 !important;border-top:1.5px solid #ef4444 !important;border-bottom:1.5px solid #ef4444 !important}
         table.jox-table tbody tr.jox-tr--super-urgent:hover td{background:#fecaca !important}
         table.jox-table tbody tr.jox-tr--super-urgent td:first-child{border-left:6px solid #dc2626 !important}
@@ -7609,7 +7677,11 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                     ))}
                     <th className="jox-th jox-th--actions">Actions</th>
                     {ambulanceOnly && (
-                      <th className="jox-th jox-th--actions">Timeline Report</th>
+                      <>
+                        <th className="jox-th jox-th--actions">Timeline Report</th>
+                        <th className="jox-th">Start Date</th>
+                        <th className="jox-th">Lot Completion Date</th>
+                      </>
                     )}
                   </tr>
                 </thead>
@@ -7617,24 +7689,66 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                 <tbody>
                   {paged.length === 0 ? (
                     <tr>
-                      <td className="jox-empty" colSpan={VISIBLE_HEADERS.length + 2 + (ambulanceOnly ? 1 : 0) /* expander + actions + optional timeline */}>
+                      <td className="jox-empty" colSpan={VISIBLE_HEADERS.length + 2 + (ambulanceOnly ? 3 : 0) /* expander + actions + optional timeline/dates */}>
                         No matching job orders found
                       </td>
                     </tr>
                   ) : (
                     paged.map((r, idx) => {
                       const open = expanded.has(r.__sheetRow);
-                      const colSpanAll = VISIBLE_HEADERS.length + 2 + (ambulanceOnly ? 1 : 0);
-                      const prioLevel = normalizePriority(r["Priority"]);
+                      const colSpanAll = VISIBLE_HEADERS.length + 2 + (ambulanceOnly ? 3 : 0);
+                      const lotKey = String(r["Lot Number"] ?? "").trim();
+                      const isMidProcessUrgent = Boolean(lotKey && midProcessUrgentByLot[lotKey]);
+                      const prioLevel = isMidProcessUrgent
+                        ? "SUPER URGENT LOT"
+                        : normalizePriority(r["Priority"]);
                       const isRepeatedRow = String(r["Priority"] || "").toUpperCase().includes("REPEATED");
-                      const rowPriorityClass =
-                        prioLevel === "SUPER URGENT LOT"
-                          ? "jox-tr--super-urgent"
-                          : prioLevel === "HIGH"
-                          ? "jox-tr--high"
-                          : isRepeatedRow
-                          ? "jox-tr--repeated"
-                          : "";
+                      const savedTimeline = ambulanceOnly && lotKey ? savedTimelinesByLot[lotKey] : null;
+                      let startDateText = "—";
+                      let completionDateText = "—";
+                      let isOverdueLot = false;
+
+                      if (ambulanceOnly && savedTimeline?.stages_json) {
+                        try {
+                          const stList = JSON.parse(savedTimeline.stages_json || "[]");
+                          if (Array.isArray(stList)) {
+                            const starts = stList
+                              .map((s) => String(s?.startDate || "").trim())
+                              .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+                              .sort();
+                            const targets = stList
+                              .map((s) => String(s?.targetDate || "").trim())
+                              .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+                              .sort();
+                            const fmt = (iso) => {
+                              const [yy, mm, dd] = iso.split("-");
+                              return `${dd}/${mm}/${yy}`;
+                            };
+                            if (starts.length > 0) startDateText = fmt(starts[0]);
+                            if (targets.length > 0) {
+                              const maxTargetIso = targets[targets.length - 1];
+                              completionDateText = fmt(maxTargetIso);
+                              const now = new Date();
+                              const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                              if (maxTargetIso < todayIso) {
+                                isOverdueLot = true;
+                              }
+                            }
+                          }
+                        } catch {
+                          // ignore malformed JSON
+                        }
+                      }
+
+                      const rowPriorityClass = ambulanceOnly
+                        ? "jox-tr--white"
+                        : prioLevel === "SUPER URGENT LOT"
+                        ? "jox-tr--super-urgent"
+                        : prioLevel === "HIGH"
+                        ? "jox-tr--high"
+                        : isRepeatedRow
+                        ? "jox-tr--repeated"
+                        : "";
 
 
           return (
@@ -7672,6 +7786,21 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                     </strong>
                                     {prioLevel === "SUPER URGENT LOT" && (
                                       <span className="jox-prio-pill jox-prio-pill--super">⚡ SUPER URGENT</span>
+                                    )}
+                                    {isMidProcessUrgent && (
+                                      <span
+                                        style={{
+                                          fontSize: "0.68rem",
+                                          fontWeight: 800,
+                                          padding: "2px 7px",
+                                          borderRadius: "999px",
+                                          backgroundColor: "#fef3c7",
+                                          color: "#92400e",
+                                          border: "1px solid #fcd34d",
+                                        }}
+                                      >
+                                        TYPE 2 • {midProcessUrgentByLot[lotKey]?.current_stage || "MID-PROCESS"}
+                                      </span>
                                     )}
                                     {prioLevel === "HIGH" && (
                                       <span className="jox-prio-pill jox-prio-pill--high">HIGH</span>
@@ -7753,35 +7882,28 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                             </td>
 
                             {ambulanceOnly && (
-                              <td className="jox-td jox-td--actions">
-                                {(() => {
-                                  const lotKey = String(r["Lot Number"] ?? "").trim();
-                                  const saved = lotKey ? savedTimelinesByLot[lotKey] : null;
-                                  if (saved) {
-
-          return (
-                                      <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap", justifyContent: "center" }}>
-                                        <button
-                                          className="jox-btn jox-btn--sm"
-                                          onClick={() => downloadSavedTimelinePdf(saved)}
-                                          title={`Download saved PDF (${saved.pdf_filename || "Timeline"})`}
-                                        >
-                                          <span className="jox-ico">⬇️</span>
-                                          <span>Download PDF</span>
-                                        </button>
-                                        <button
-                                          className="jox-btn jox-btn--light jox-btn--sm"
-                                          onClick={() => openTimelineModal(r, saved)}
-                                          title="Edit existing timeline & re-save PDF"
-                                        >
-                                          <span className="jox-ico">✏️</span>
-                                          <span>Edit Timeline</span>
-                                        </button>
-                                      </div>
-                                    );
-                                  }
-
-          return (
+                              <>
+                                <td className="jox-td jox-td--actions">
+                                  {savedTimeline ? (
+                                    <div style={{ display: "inline-flex", gap: "6px", flexWrap: "wrap", justifyContent: "center" }}>
+                                      <button
+                                        className="jox-btn jox-btn--sm"
+                                        onClick={() => downloadSavedTimelinePdf(savedTimeline)}
+                                        title={`Download saved PDF (${savedTimeline.pdf_filename || "Timeline"})`}
+                                      >
+                                        <span className="jox-ico">⬇️</span>
+                                        <span>Download PDF</span>
+                                      </button>
+                                      <button
+                                        className="jox-btn jox-btn--light jox-btn--sm"
+                                        onClick={() => openTimelineModal(r, savedTimeline)}
+                                        title="Edit existing timeline & re-save PDF"
+                                      >
+                                        <span className="jox-ico">✏️</span>
+                                        <span>Edit Timeline</span>
+                                      </button>
+                                    </div>
+                                  ) : (
                                     <button
                                       className="jox-btn jox-btn--light"
                                       onClick={() => openTimelineModal(r)}
@@ -7790,9 +7912,20 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                       <span className="jox-ico">📊</span>
                                       <span>Create Timeline Report</span>
                                     </button>
-                                  );
-                                })()}
-                              </td>
+                                  )}
+                                </td>
+                                <td className="jox-td" style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                                  {startDateText}
+                                </td>
+                                <td className="jox-td" style={{ fontWeight: 700, whiteSpace: "nowrap", color: isOverdueLot ? "#dc2626" : "#0f172a" }}>
+                                  <span>{completionDateText}</span>
+                                  {isOverdueLot && (
+                                    <span className="jox-prio-pill jox-prio-pill--super" style={{ marginLeft: "6px" }}>
+                                      ⏰ OVERDUE
+                                    </span>
+                                  )}
+                                </td>
+                              </>
                             )}
                           </tr>
 

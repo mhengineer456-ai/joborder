@@ -755,10 +755,6 @@ function columnToLetter_(column) {
 function doGet(e){
   try {
     const action = e && e.parameter && e.parameter.action;
-    if (action === 'getCredentials') {
-      const creds = getCredentials_();
-      return ok_({ credentials: creds });
-    }
     if (action === 'proxyImage') {
       const rawUrl = e.parameter.url;
       if (!rawUrl) return fail_('No url');
@@ -784,48 +780,11 @@ function doGet(e){
   }
 }
 
-function getCredentials_() {
-  try {
-    const CREDENTIALS_SHEET_ID = '1iBDfsxA9XEC9nhQE-ALBYlyGRZWOaCYvWsnGfYYbr1I';
-    const ss = SpreadsheetApp.openById(CREDENTIALS_SHEET_ID);
-    const sh = ss.getSheetByName('JobOrder Credentials') || ss.getSheetByName('JobOrderCredentials') || ss.getSheets()[0];
-    const data = sh.getDataRange().getValues();
-    if (!data || data.length < 2) return [];
-
-    const headers = data[0].map(h => String(h || '').toLowerCase().trim());
-    const userIdx = headers.findIndex(h => h.includes('user'));
-    const passIdx = headers.findIndex(h => h.includes('pass'));
-    const deptIdx = headers.findIndex(h => h.includes('dept') || h.includes('department') || h.includes('role'));
-
-    const list = [];
-    for (let i = 1; i < data.length; i++) {
-      const u = String(data[i][userIdx !== -1 ? userIdx : 0] || '').trim();
-      const p = String(data[i][passIdx !== -1 ? passIdx : 1] || '').trim();
-      const d = String(data[i][deptIdx !== -1 ? deptIdx : 2] || '').trim();
-      if (u) {
-        const normD = d.toLowerCase();
-        const role = normD.includes('admin') ? 'admin' :
-                     normD.includes('sale') ? 'sales' :
-                     normD.includes('prod') ? 'production' : 'viewer';
-        list.push({ username: u, password: p, department: d, role: role });
-      }
-    }
-    return list;
-  } catch (e) {
-    return [];
-  }
-}
-
 function doPost(e){
   const lock = LockService.getScriptLock();
   try{
     if (!e || !e.postData) return fail_('No body');
     const p = parseBody_(e);
-
-    if (p.action === 'getCredentials') {
-      const creds = getCredentials_();
-      return ok_({ credentials: creds });
-    }
 
     /** ---------- NEW: cancel job order ---------- **/
     if (p.action === 'cancelJobOrder') {
@@ -966,6 +925,9 @@ function doPost(e){
       if (updated.printing !== undefined)        writeField('Printing', updated.printing);
       if (updated.printingDetails !== undefined)  writeField('Printing Details', updated.printingDetails);
       if (updated.remarks !== undefined)         writeField('Remarks', updated.remarks);
+      if (updated.priority !== undefined || updated.Priority !== undefined) {
+        writeField('Priority', updated.Priority !== undefined ? updated.Priority : updated.priority);
+      }
 
       // Append log entry to separate "AmendmentLog" sheet ONLY
       try {
@@ -974,8 +936,9 @@ function doPost(e){
           auditSh = ss.insertSheet('AmendmentLog');
           auditSh.getRange(1, 1, 1, 7).setValues([['Timestamp', 'Lot Number', 'Job Order No', 'Amended By', 'Reason', 'Modified Fields', 'Changes Detail']]);
         }
-        const changesSummary = (p.changes || []).map(c => `${c.label}: "${c.oldValue}" ➔ "${c.newValue}"`).join('; ');
-        auditSh.appendRow([ts, lotNumber, jobOrderNo, amendedBy, reason, (p.changes || []).map(c => c.label).join(', '), changesSummary]);
+        const changesArr = Array.isArray(p.changes) ? p.changes : [];
+        const changesSummary = changesArr.map(c => `${c.label}: "${c.oldValue}" ➔ "${c.newValue}"`).join('; ');
+        auditSh.appendRow([ts, lotNumber, jobOrderNo, amendedBy, reason, changesArr.map(c => c.label).join(', '), changesSummary]);
       } catch (logErr) {
         console.warn('AmendmentLog sheet error:', logErr);
       }
