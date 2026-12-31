@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FiArrowLeft,
   FiSearch,
@@ -57,6 +57,8 @@ function getEmbeddableImageSrc(raw) {
 
 export default function MidProcessUrgentLot() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const urlLotParam = String(searchParams.get("lot") || "").trim().toUpperCase();
   const { user } = useAuth();
   const loggedInUser = (
     user?.name ||
@@ -71,8 +73,14 @@ export default function MidProcessUrgentLot() {
   const [cuttingDoneLots, setCuttingDoneLots] = useState(() => new Set());
   const [stitchingDoneLots, setStitchingDoneLots] = useState(() => new Set());
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(() => urlLotParam);
   const [selectedLotKey, setSelectedLotKey] = useState("");
+
+  useEffect(() => {
+    if (urlLotParam) {
+      setSearchTerm(urlLotParam);
+    }
+  }, [urlLotParam]);
 
   // Form fields (all uppercase)
   const [currentStage, setCurrentStage] = useState("STITCHING");
@@ -164,7 +172,9 @@ export default function MidProcessUrgentLot() {
     return jobOrders
       .filter((r) => {
         const prio = String(r["Priority"] || "").toUpperCase().trim();
-        if (prio.includes("SUPER URGENT")) return false;
+        const lotUpper = String(r["Lot Number"] || "").trim().toUpperCase();
+        const isUrlTargetLot = Boolean(urlLotParam && lotUpper === urlLotParam);
+        if (prio.includes("SUPER URGENT") && !isUrlTargetLot) return false;
         if (!q) return true;
         return (
           String(r["Lot Number"] || "").toLowerCase().includes(q) ||
@@ -175,7 +185,7 @@ export default function MidProcessUrgentLot() {
         );
       })
       .slice(0, 80);
-  }, [jobOrders, searchTerm]);
+  }, [jobOrders, searchTerm, urlLotParam]);
 
   // Auto-select matching lot as soon as the user types a Lot Number / JO No
   useEffect(() => {
@@ -219,13 +229,20 @@ export default function MidProcessUrgentLot() {
       blocked.KAJBUTTON = "DONE — COMPLETED STATUS";
     }
 
+    const isDirectStitching =
+      String(selectedOrder["Direct Stitching"] || "").trim().toLowerCase() === "yes";
     const embVal = String(selectedOrder["Emb"] || "").trim().toUpperCase();
     const printVal = String(selectedOrder["Printing"] || "").trim().toUpperCase();
-    if (!embVal || embVal === "NA" || embVal === "NO" || embVal === "-") {
-      blocked.EMBROIDERY = "N/A";
-    }
-    if (!printVal || printVal === "NA" || printVal === "NO" || printVal === "-") {
-      blocked.PRINTING = "N/A";
+    if (isDirectStitching) {
+      blocked.EMBROIDERY = "N/A — DIRECT STITCHING";
+      blocked.PRINTING = "N/A — DIRECT STITCHING";
+    } else {
+      if (!embVal || embVal === "NA" || embVal === "NO" || embVal === "-") {
+        blocked.EMBROIDERY = "N/A";
+      }
+      if (!printVal || printVal === "NA" || printVal === "NO" || printVal === "-") {
+        blocked.PRINTING = "N/A";
+      }
     }
 
     try {
@@ -556,32 +573,87 @@ export default function MidProcessUrgentLot() {
             </div>
 
             <div style={styles.passportSplit}>
-              <div style={styles.passportGrid}>
-                {[
-                  ["JOB ORDER NO", selectedOrder["Job Order No"]],
-                  ["LOT NUMBER", selectedOrder["Lot Number"]],
-                  ["ORDER DATE", selectedOrder["Date"]],
-                  ["PARTY NAME", selectedOrder["Party Name"]],
-                  ["BRAND", selectedOrder["Brand"]],
-                  ["FABRIC", selectedOrder["Fabric"]],
-                  ["GARMENT TYPE", selectedOrder["Garment Type"]],
-                  ["STYLE", selectedOrder["Style"]],
-                  ["QUANTITY", `${selectedOrder["Quantity"] || "—"} ${selectedOrder["Unit"] || ""}`.trim()],
-                  ["SHADE", selectedOrder["Shade"]],
-                  ["SIZE", selectedOrder["Size"]],
-                  ["PATTERN", selectedOrder["Pattern"]],
-                  ["EMBROIDERY", selectedOrder["Emb"] ? `${selectedOrder["Emb"]}${selectedOrder["Emb Details"] ? ` (${selectedOrder["Emb Details"]})` : ""}` : "—"],
-                  ["PRINTING", selectedOrder["Printing"] ? `${selectedOrder["Printing"]}${selectedOrder["Printing Details"] ? ` (${selectedOrder["Printing Details"]})` : ""}` : "—"],
-                  ["DIRECT STITCHING", selectedOrder["Direct Stitching"]],
-                  ["FABRIC SUPERVISOR", selectedOrder["FABRIC_SUPERVISOR"]],
-                  ["CURRENT PRIORITY", selectedOrder["Priority"] || "MEDIUM"],
-                  ["EXISTING REMARKS", selectedOrder["Remarks"]],
-                ].map(([label, val]) => (
-                  <div key={label} style={styles.passportItem}>
-                    <span style={styles.passportLabel}>{label}</span>
-                    <span style={styles.passportValue}>{val || "—"}</span>
+              <div style={styles.passportLeftCol}>
+                {/* Top Executive Summary Strip */}
+                <div style={styles.passportHeroBar}>
+                  <div style={styles.heroStat}>
+                    <span style={styles.heroLabel}>JOB ORDER NO</span>
+                    <span style={styles.heroVal}>{selectedOrder["Job Order No"] || "—"}</span>
                   </div>
-                ))}
+                  <div style={styles.heroStat}>
+                    <span style={styles.heroLabel}>LOT NUMBER</span>
+                    <span style={{ ...styles.heroVal, color: "#1d4ed8" }}>
+                      {selectedOrder["Lot Number"] || "—"}
+                    </span>
+                  </div>
+                  <div style={styles.heroStat}>
+                    <span style={styles.heroLabel}>PARTY NAME</span>
+                    <span style={styles.heroVal}>{selectedOrder["Party Name"] || "—"}</span>
+                  </div>
+                  <div style={styles.heroStat}>
+                    <span style={styles.heroLabel}>BRAND</span>
+                    <span style={styles.heroVal}>{selectedOrder["Brand"] || "—"}</span>
+                  </div>
+                  <div style={styles.heroStat}>
+                    <span style={styles.heroLabel}>QUANTITY</span>
+                    <span style={styles.heroVal}>
+                      {`${selectedOrder["Quantity"] || "—"} ${selectedOrder["Unit"] || ""}`.trim()}
+                    </span>
+                  </div>
+                  <div style={styles.heroStat}>
+                    <span style={styles.heroLabel}>CURRENT PRIORITY</span>
+                    <span style={styles.priorityBadge}>
+                      {selectedOrder["Priority"] || "MEDIUM"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Compact Technical Specs Grid */}
+                <div style={styles.passportGrid}>
+                  {[
+                    ["ORDER DATE", selectedOrder["Date"]],
+                    ["FABRIC", selectedOrder["Fabric"]],
+                    ["GARMENT TYPE", selectedOrder["Garment Type"]],
+                    ["STYLE", selectedOrder["Style"]],
+                    ["SIZE", selectedOrder["Size"]],
+                    ["PATTERN", selectedOrder["Pattern"]],
+                    [
+                      "EMBROIDERY",
+                      selectedOrder["Emb"]
+                        ? `${selectedOrder["Emb"]}${
+                            selectedOrder["Emb Details"] ? ` (${selectedOrder["Emb Details"]})` : ""
+                          }`
+                        : "—",
+                    ],
+                    [
+                      "PRINTING",
+                      selectedOrder["Printing"]
+                        ? `${selectedOrder["Printing"]}${
+                            selectedOrder["Printing Details"] ? ` (${selectedOrder["Printing Details"]})` : ""
+                          }`
+                        : "—",
+                    ],
+                    ["DIRECT STITCHING", selectedOrder["Direct Stitching"]],
+                    ["FABRIC SUPERVISOR", selectedOrder["FABRIC_SUPERVISOR"]],
+                  ].map(([label, val]) => (
+                    <div key={label} style={styles.passportItem}>
+                      <span style={styles.passportLabel}>{label}</span>
+                      <span style={styles.passportValue}>{val || "—"}</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Wide Bottom Row for Shade & Existing Remarks */}
+                <div style={styles.passportWideRow}>
+                  <div style={styles.passportWideCard}>
+                    <span style={styles.passportLabel}>SHADE</span>
+                    <span style={styles.passportValue}>{selectedOrder["Shade"] || "—"}</span>
+                  </div>
+                  <div style={{ ...styles.passportWideCard, backgroundColor: "#fffbeb", borderColor: "#fde68a" }}>
+                    <span style={{ ...styles.passportLabel, color: "#92400e" }}>EXISTING REMARKS</span>
+                    <span style={styles.passportValue}>{selectedOrder["Remarks"] || "—"}</span>
+                  </div>
+                </div>
               </div>
 
               {/* Reference Image from JobOrder Sheet */}
@@ -670,11 +742,6 @@ export default function MidProcessUrgentLot() {
                   );
                 })}
               </select>
-              {selectedOrder && Object.keys(blockedStages).length > 0 && (
-                <div style={{ fontSize: 11, fontWeight: 700, color: "#b45309", marginTop: 2 }}>
-                  🔒 Blocked: {Object.entries(blockedStages).map(([k, v]) => `${k} (${v})`).join(" • ")}
-                </div>
-              )}
             </div>
 
             <div style={styles.field}>
@@ -711,6 +778,21 @@ export default function MidProcessUrgentLot() {
                 required
               />
             </div>
+
+            {selectedOrder && Object.keys(blockedStages).length > 0 && (
+              <div style={styles.blockedStrip}>
+                <span style={{ fontWeight: 800, color: "#92400e", fontSize: 11, whiteSpace: "nowrap" }}>
+                  🔒 COMPLETED / BLOCKED STAGES:
+                </span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {Object.entries(blockedStages).map(([k, v]) => (
+                    <span key={k} style={styles.blockedChip}>
+                      {k}: {v}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div style={{ ...styles.field, gridColumn: "1 / -1" }}>
               <label style={styles.label}>
@@ -979,14 +1061,72 @@ const styles = {
   },
   passportSplit: {
     display: "grid",
-    gridTemplateColumns: "1fr 240px",
+    gridTemplateColumns: "minmax(0, 1fr) 270px",
     gap: 16,
     alignItems: "stretch",
   },
+  passportLeftCol: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+    minWidth: 0,
+  },
+  passportHeroBar: {
+    display: "grid",
+    gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+    gap: 10,
+    backgroundColor: "#eff6ff",
+    border: "1px solid #bfdbfe",
+    borderRadius: 10,
+    padding: "10px 14px",
+  },
+  heroStat: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 3,
+    minWidth: 0,
+  },
+  heroLabel: {
+    fontSize: 10,
+    fontWeight: 800,
+    color: "#1e40af",
+    letterSpacing: "0.04em",
+  },
+  heroVal: {
+    fontSize: 13.5,
+    fontWeight: 800,
+    color: "#0f172a",
+    wordBreak: "break-word",
+  },
+  priorityBadge: {
+    display: "inline-flex",
+    alignSelf: "flex-start",
+    padding: "2px 9px",
+    borderRadius: 999,
+    fontSize: 11,
+    fontWeight: 800,
+    backgroundColor: "#fef3c7",
+    color: "#92400e",
+    border: "1px solid #fcd34d",
+  },
   passportGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
+    gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
     gap: 10,
+  },
+  passportWideRow: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1.4fr",
+    gap: 10,
+  },
+  passportWideCard: {
+    backgroundColor: "#f8fafc",
+    border: "1px solid #e2e8f0",
+    borderRadius: 8,
+    padding: "10px 12px",
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
   },
   imageBox: {
     backgroundColor: "#f8fafc",
@@ -1016,7 +1156,7 @@ const styles = {
   },
   lotIframe: {
     width: "100%",
-    height: 220,
+    height: 245,
     border: "1px solid #cbd5e1",
     borderRadius: 8,
     backgroundColor: "#ffffff",
@@ -1087,7 +1227,27 @@ const styles = {
     display: "grid",
     gridTemplateColumns: "repeat(4, minmax(220px, 1fr))",
     gap: 16,
-    alignItems: "end",
+    alignItems: "start",
+  },
+  blockedStrip: {
+    gridColumn: "1 / -1",
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    padding: "8px 12px",
+    borderRadius: 8,
+    backgroundColor: "#fffbeb",
+    border: "1px solid #fde68a",
+  },
+  blockedChip: {
+    fontSize: 11,
+    fontWeight: 700,
+    color: "#92400e",
+    backgroundColor: "#fef3c7",
+    border: "1px solid #fcd34d",
+    padding: "2px 8px",
+    borderRadius: 999,
   },
   field: {
     display: "flex",

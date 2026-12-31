@@ -1286,7 +1286,28 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     });
     ["PACKING", "READY TO DISPATCH"].forEach(pushDept);
 
-    const midUrgent = midProcessUrgentByLot[String(row["Lot Number"] || "").trim()] || null;
+    const lotStr = String(row["Lot Number"] || "").trim();
+    const lotUpper = lotStr.toUpperCase();
+    const isDirectStitching =
+      String(row["Direct Stitching"] || "").trim().toLowerCase() === "yes";
+    const completedDepts = new Set();
+    if (lotUpper && cuttingDoneLots.has(lotUpper)) completedDepts.add("CUTTING");
+    try {
+      const hist = JSON.parse(row["Challan History JSON"] || "[]");
+      if (Array.isArray(hist)) {
+        if (hist.some((h) => h?.embCompleted === true)) completedDepts.add("EMBROIDERY");
+        if (hist.some((h) => h?.printCompleted === true)) completedDepts.add("PRINTING");
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+    if (lotUpper && stitchingDoneLots.has(lotUpper)) {
+      completedDepts.add("STITCHING");
+      completedDepts.add("OVELOCK");
+      completedDepts.add("KAJBUTTON");
+    }
+
+    const midUrgent = midProcessUrgentByLot[lotStr] || null;
     const startStageUpper = midUrgent
       ? String(midUrgent.current_stage || "").trim().toUpperCase()
       : "";
@@ -1303,6 +1324,13 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
             : [startStageUpper, "PACKING", "READY TO DISPATCH"];
       }
     }
+    if (completedDepts.size > 0) {
+      finalDepts = finalDepts.filter((d) => !completedDepts.has(d));
+    }
+    if (isDirectStitching) {
+      finalDepts = finalDepts.filter((d) => d !== "EMBROIDERY" && d !== "PRINTING");
+    }
+    const isMidProcessAuto = Boolean(midUrgent) || completedDepts.size > 0;
 
     const defaultStages = finalDepts.map((dept) => ({
       department: dept,
@@ -1360,8 +1388,10 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
       open: true,
       existingId: null,
       row,
-      lotType: midUrgent
-        ? `TYPE 2 — MID-PROCESS URGENT${startStageUpper ? ` (FROM ${startStageUpper})` : ""}`
+      lotType: isMidProcessAuto
+        ? `TYPE 2 — MID-PROCESS URGENT${
+            startStageUpper || finalDepts[0] ? ` (FROM ${startStageUpper || finalDepts[0]})` : ""
+          }`
         : "TYPE 1 — URGENT FROM BEGINNING",
       filledBy: (midUrgent?.requested_by || "Deepak Ji & Pintu"),
       primaryFollowUp: (midUrgent?.requested_by || "Deepak Ji"),
