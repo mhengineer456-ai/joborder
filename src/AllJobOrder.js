@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BACKEND_API_URL } from "./config/api";
+import { BACKEND_API_URL, CUTTING_SPREADSHEET_ID } from "./config/api";
 
 /** ====== set these ====== */
 const API_KEY = "AIzaSyAomDFBkOySlIxKWSKGHe6ATv9gvaBr7uk";
@@ -525,6 +525,43 @@ const drawFallbackRfdBox = (doc, x, y, width, height) => {
   doc.line(lineStartX, y + 72, lineEndX, y + 72);
 };
 
+/** Generate post-cutting Pattern check instruction as Base64 image using HTML Canvas */
+const getPatternCheckInstructionImage = async (width = 116, height = 24) => {
+  return new Promise(async (resolve) => {
+    try {
+      if (typeof document === "undefined") return resolve("");
+      if (document.fonts && typeof document.fonts.ready?.then === "function") {
+        try {
+          await document.fonts.ready;
+        } catch { }
+      }
+      const scale = 3;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve("");
+
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = "#000000";
+      const fontFamily = '"Noto Sans Devanagari", "Nirmala UI", "Mangal", "Arial Unicode MS", "Segoe UI", sans-serif';
+      ctx.font = `bold 8.2px ${fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("कटिंग के बाद Pattern", width / 2, 7.5);
+      ctx.fillText("लगाकर चेक करना है।", width / 2, 17.5);
+
+      resolve(canvas.toDataURL("image/png"));
+    } catch (e) {
+      console.warn("Canvas Pattern check box generation failed", e);
+      resolve("");
+    }
+  });
+};
+
 function parseShades(value) {
   return String(value || "")
     .split(/[,\/&+]|(?:\s{2,})/)
@@ -722,7 +759,7 @@ function SearchableSelect({
             {filtered.map((opt, idx) => {
               const isSelected = String(value || "").toUpperCase() === opt.label.toUpperCase();
 
-          return (
+              return (
                 <button
                   key={`${opt.label}-${idx}`}
                   type="button"
@@ -843,6 +880,8 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
   const [departmentOptions, setDepartmentOptions] = useState([]);
   const [savedTimelinesByLot, setSavedTimelinesByLot] = useState({});
   const [midProcessUrgentByLot, setMidProcessUrgentByLot] = useState({});
+  const [cuttingDoneLots, setCuttingDoneLots] = useState(() => new Set());
+  const [stitchingDoneLots, setStitchingDoneLots] = useState(() => new Set());
   const [timelineModal, setTimelineModal] = useState({
     open: false,
     existingId: null,
@@ -857,6 +896,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     stages: [],
     accessoryOrderSupervisor: "",
     accessorySupervisor: "Pooja",
+    accessoryReadyDate: "",
     accessories: [],
   });
   const [fPriority, setFPriority] = useState("");
@@ -1020,10 +1060,10 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     const candidates =
       typeof window !== "undefined" && window.location.hostname === "localhost"
         ? [
-            `http://localhost:5002/api/timeline/pdf/${savedRecord.id}`,
-            `http://localhost:5000/api/timeline/pdf/${savedRecord.id}`,
-            `${BACKEND_API_URL}/timeline/pdf/${savedRecord.id}`,
-          ]
+          `http://localhost:5002/api/timeline/pdf/${savedRecord.id}`,
+          `http://localhost:5000/api/timeline/pdf/${savedRecord.id}`,
+          `${BACKEND_API_URL}/timeline/pdf/${savedRecord.id}`,
+        ]
         : [`${BACKEND_API_URL}/timeline/pdf/${savedRecord.id}`];
 
     for (const url of candidates) {
@@ -1093,10 +1133,10 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     const candidates =
       typeof window !== "undefined" && window.location.hostname === "localhost"
         ? [
-            "http://localhost:5002/api/timeline/mid-process-urgent",
-            "http://localhost:5000/api/timeline/mid-process-urgent",
-            `${BACKEND_API_URL}/timeline/mid-process-urgent`,
-          ]
+          "http://localhost:5002/api/timeline/mid-process-urgent",
+          "http://localhost:5000/api/timeline/mid-process-urgent",
+          `${BACKEND_API_URL}/timeline/mid-process-urgent`,
+        ]
         : [`${BACKEND_API_URL}/timeline/mid-process-urgent`];
     for (const url of candidates) {
       try {
@@ -1119,8 +1159,40 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     }
   };
 
+  const fetchCuttingIndexLots = async () => {
+    try {
+      const res = await fetch(
+        `https://sheets.googleapis.com/v4/spreadsheets/${CUTTING_SPREADSHEET_ID}/values/${encodeURIComponent(
+          "Index!A1:Z"
+        )}?key=${API_KEY}`
+      );
+      if (!res.ok) return;
+      const json = await res.json();
+      const idxRows = json.values || [];
+      const doneSet = new Set();
+      const completedSet = new Set();
+      if (idxRows.length > 0) {
+        const idxHeaders = idxRows[0].map((h) => String(h || "").trim().toLowerCase());
+        const lotCol = idxHeaders.indexOf("lot number") >= 0 ? idxHeaders.indexOf("lot number") : 0;
+        const compCol = idxHeaders.indexOf("completed status") >= 0 ? idxHeaders.indexOf("completed status") : 21;
+        idxRows.slice(1).forEach((r) => {
+          const lotVal = String(r?.[lotCol] || "").trim().toUpperCase();
+          if (lotVal) {
+            doneSet.add(lotVal);
+            if (String(r?.[compCol] || "").trim()) completedSet.add(lotVal);
+          }
+        });
+      }
+      setCuttingDoneLots(doneSet);
+      setStitchingDoneLots(completedSet);
+    } catch {
+      // ignore non-blocking index fetch error
+    }
+  };
+
   useEffect(() => {
     fetchMidProcessUrgentLots();
+    fetchCuttingIndexLots();
     if (ambulanceOnly) {
       fetchAccessoryOptions();
       fetchSupervisorOptions();
@@ -1155,6 +1227,8 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         parsedAccessories.find((a) => String(a?.orderSupervisor || "").trim())?.orderSupervisor || "";
       const savedAccSup =
         parsedAccessories.find((a) => String(a?.supervisor || "").trim())?.supervisor || "Pooja";
+      const savedAccReadyDate =
+        parsedAccessories.find((a) => String(a?.accessoryReadyDate || "").trim())?.accessoryReadyDate || "";
 
       setTimelineModal({
         open: true,
@@ -1170,6 +1244,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         stages: Array.isArray(parsedStages) && parsedStages.length > 0 ? parsedStages : [],
         accessoryOrderSupervisor: savedAccOrderSup,
         accessorySupervisor: savedAccSup,
+        accessoryReadyDate: savedAccReadyDate,
         accessories: parsedAccessories,
       });
       return;
@@ -1238,10 +1313,10 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
             ? "Pending"
             : "N/A"
           : dept === "PRINTING"
-          ? row["Printing"]
-            ? "Pending"
-            : "N/A"
-          : "Pending",
+            ? row["Printing"]
+              ? "Pending"
+              : "N/A"
+            : "Pending",
       startDate: "",
       targetDate: "",
       days: !midUrgent && dept === "CUTTING" ? "2" : !midUrgent && dept === "EMBROIDERY" && row["Emb"] ? "2" : "",
@@ -1273,12 +1348,12 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
 
     const midUrgentRemarks = midUrgent
       ? [
-          midUrgent.urgent_reason ? `TYPE 2 REASON: ${midUrgent.urgent_reason}` : "",
-          midUrgent.special_instructions ? `INSTRUCTIONS: ${midUrgent.special_instructions}` : "",
-          row["Remarks"] ? `JO REMARKS: ${row["Remarks"]}` : "",
-        ]
-          .filter(Boolean)
-          .join(" | ")
+        midUrgent.urgent_reason ? `TYPE 2 REASON: ${midUrgent.urgent_reason}` : "",
+        midUrgent.special_instructions ? `INSTRUCTIONS: ${midUrgent.special_instructions}` : "",
+        row["Remarks"] ? `JO REMARKS: ${row["Remarks"]}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | ")
       : String(row["Remarks"] || "");
 
     setTimelineModal({
@@ -1297,6 +1372,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
       stages: defaultStages,
       accessoryOrderSupervisor: "",
       accessorySupervisor: "Pooja",
+      accessoryReadyDate: "",
       accessories: initialAccessories,
     });
   };
@@ -1328,14 +1404,68 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
     }));
   };
 
+  const addDaysToIso = (isoDate, daysInt) => {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
+    const [y, m, d] = isoDate.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + Number(daysInt || 0)));
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const applyAccessoryDependencyToStages = (stages, accessoryReadyDate) => {
+    const cleanReady = String(accessoryReadyDate || "").trim();
+    if (!cleanReady || !Array.isArray(stages)) return stages;
+
+    const stitchIdx = stages.findIndex(
+      (s) => String(s?.department || "").trim().toUpperCase() === "STITCHING"
+    );
+    if (stitchIdx < 0) return stages;
+
+    let maxUpstreamEnd = "";
+    for (let i = 0; i < stitchIdx; i++) {
+      const td = String(stages[i]?.targetDate || "").trim();
+      if (td && (!maxUpstreamEnd || td > maxUpstreamEnd)) {
+        maxUpstreamEnd = td;
+      }
+    }
+
+    const effectiveStart =
+      maxUpstreamEnd && maxUpstreamEnd > cleanReady ? maxUpstreamEnd : cleanReady;
+
+    return stages.map((st, idx) => {
+      if (idx !== stitchIdx) return st;
+      const updated = { ...st, startDate: effectiveStart };
+      const daysStr = String(updated.days || "").trim();
+      if (/^\d+$/.test(daysStr)) {
+        updated.targetDate = addDaysToIso(effectiveStart, Number(daysStr));
+      } else if (updated.targetDate && updated.targetDate >= effectiveStart) {
+        const d1 = new Date(effectiveStart);
+        const d2 = new Date(updated.targetDate);
+        if (!Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime())) {
+          updated.days = String(Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24)));
+        }
+      }
+      return updated;
+    });
+  };
+
+  const updateAccessoryReadyDate = (nextDate) => {
+    setTimelineModal((prev) => ({
+      ...prev,
+      accessoryReadyDate: nextDate,
+      stages: applyAccessoryDependencyToStages(prev.stages || [], nextDate),
+    }));
+  };
+
   const updateTimelineStage = (idx, field, value) => {
     const isDateField = field === "startDate" || field === "targetDate";
     const nextVal = !isDateField && typeof value === "string" ? value.toUpperCase() : value;
     setTimelineModal((prev) => {
-      const nextStages = prev.stages.map((st, i) => {
+      let nextStages = prev.stages.map((st, i) => {
         if (i !== idx) return st;
         const updated = { ...st, [field]: nextVal };
-        if ((field === "startDate" || field === "targetDate") && updated.startDate && updated.targetDate) {
+        if (field === "days" && /^\d+$/.test(String(nextVal || "").trim()) && updated.startDate) {
+          updated.targetDate = addDaysToIso(updated.startDate, Number(nextVal));
+        } else if ((field === "startDate" || field === "targetDate") && updated.startDate && updated.targetDate) {
           const d1 = new Date(updated.startDate);
           const d2 = new Date(updated.targetDate);
           if (!Number.isNaN(d1.getTime()) && !Number.isNaN(d2.getTime())) {
@@ -1345,6 +1475,9 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         }
         return updated;
       });
+      if (prev.accessoryReadyDate) {
+        nextStages = applyAccessoryDependencyToStages(nextStages, prev.accessoryReadyDate);
+      }
       return { ...prev, stages: nextStages };
     });
   };
@@ -1841,7 +1974,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         ["QUANTITY", `${row["Quantity"] || "-"} ${row["Unit"] || ""}`.trim()],
         ["ORDER / PURCHASE RESP.", timelineModal.accessoryOrderSupervisor || "-"],
         ["COLLECTION & BUNCHING", timelineModal.accessorySupervisor || "Pooja"],
-        ["GENERATED DATE", new Date().toLocaleDateString()],
+        ["ACCESSORY READY DATE", timelineModal.accessoryReadyDate ? String(timelineModal.accessoryReadyDate).split("-").reverse().join("/") : "-"],
       ];
       const amW = (contentW - 7) / 4;
       accMeta.forEach(([lbl, val], idx) => {
@@ -2093,6 +2226,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                   ...a,
                   orderSupervisor: timelineModal.accessoryOrderSupervisor || "",
                   supervisor: timelineModal.accessorySupervisor || "Pooja",
+                  accessoryReadyDate: timelineModal.accessoryReadyDate || "",
                 })),
                 imageUrl: String(row["Image URL"] || "").trim(),
                 jobOrder: row,
@@ -2526,6 +2660,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         const fabricValue = (row?.["Fabric"] ?? row?.Fabric ?? "").toString().trim();
         const isRfdFabric = fabricValue.toLowerCase().includes("rfd");
         const rfdBoxImg = isRfdFabric ? await withTimeout(getRfdInstructionBoxImage(310, 80), 3000) : null;
+        const patternCheckImg = await withTimeout(getPatternCheckInstructionImage(116, 24), 3000);
 
         // For first row, use existing page. For subsequent rows, create new page
         if (!isFirstPage) {
@@ -2914,18 +3049,17 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
           doc.line(signLineStartX1, signLineY1, signLineEndX1, signLineY1);
 
           // Draw QUALITY CHECKED sticker
+          const qcBoxHeight = boxHeight + 16;
+          doc.setFillColor(255, 255, 255);
           doc.setDrawColor(...C.black);
           doc.setLineWidth(1.5);
-          doc.rect(boxX2, startY, boxWidth, boxHeight);
-
-          doc.setFillColor(255, 255, 255);
-          doc.rect(boxX2, startY, boxWidth, boxHeight, "F");
+          doc.rect(boxX2, startY, boxWidth, qcBoxHeight, "FD");
 
           contentY = startY + 10;
 
           setFont("bold", 11);
           doc.text("QUALITY CHECKED", boxX2 + boxWidth / 2, contentY, { align: "center" });
-          contentY += 15;
+          contentY += 8;
 
           doc.setDrawColor(...C.black);
           doc.setLineWidth(0.8);
@@ -2942,7 +3076,21 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
           doc.setLineWidth(0.8);
           const dateLineY2 = contentY + 3;
           doc.line(dateLineStartX2, dateLineY2, dateLineEndX2, dateLineY2);
-          contentY += 14;
+          contentY += 7;
+
+          // Post-cutting pattern check line inside QUALITY CHECKED box
+          if (patternCheckImg) {
+            try {
+              doc.addImage(patternCheckImg, "PNG", boxX2 + 7, contentY, boxWidth - 14, 22);
+            } catch {
+              setFont("bold", 6.5);
+              doc.text("Cutting ke baad Pattern lagakar check karna hai.", boxX2 + boxWidth / 2, contentY + 12, { align: "center", maxWidth: boxWidth - 12 });
+            }
+          } else {
+            setFont("bold", 6.5);
+            doc.text("Cutting ke baad Pattern lagakar check karna hai.", boxX2 + boxWidth / 2, contentY + 12, { align: "center", maxWidth: boxWidth - 12 });
+          }
+          contentY += 31;
 
           setFont("bold", 10);
           doc.text("Quality Incharge Sign", boxX2 + boxWidth / 2, contentY, { align: "center" });
@@ -4599,7 +4747,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
               drewSumImg = true;
             }
           }
-        } catch (_) {}
+        } catch (_) { }
         if (!drewSumImg) {
           setFont("bold", 8.5);
           doc.setTextColor(0, 0, 0);
@@ -4912,6 +5060,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
         const fabricValue = (row?.["Fabric"] ?? row?.Fabric ?? "").toString().trim();
         const isRfdFabric = fabricValue.toLowerCase().includes("rfd");
         const rfdBoxImg = isRfdFabric ? await withTimeout(getRfdInstructionBoxImage(310, 80), 3000) : null;
+        const patternCheckImg = await withTimeout(getPatternCheckInstructionImage(116, 24), 3000);
 
         const LANDSCAPE_W = doc.internal.pageSize.getWidth();
         const LANDSCAPE_H = doc.internal.pageSize.getHeight();
@@ -5223,18 +5372,17 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
           doc.line(signLineStartX1, signLineY1, signLineEndX1, signLineY1);
 
           // Draw QUALITY CHECKED sticker
+          const qcBoxHeight = boxHeight + 16;
+          doc.setFillColor(255, 255, 255);
           doc.setDrawColor(...C.black);
           doc.setLineWidth(1.5);
-          doc.rect(boxX2, startY, boxWidth, boxHeight);
-
-          doc.setFillColor(255, 255, 255);
-          doc.rect(boxX2, startY, boxWidth, boxHeight, "F");
+          doc.rect(boxX2, startY, boxWidth, qcBoxHeight, "FD");
 
           contentY = startY + 10;
 
           setFont("bold", 11);
           doc.text("QUALITY CHECKED", boxX2 + boxWidth / 2, contentY, { align: "center" });
-          contentY += 15;
+          contentY += 8;
 
           doc.setDrawColor(...C.black);
           doc.setLineWidth(0.8);
@@ -5251,7 +5399,21 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
           doc.setLineWidth(0.8);
           const dateLineY2 = contentY + 3;
           doc.line(dateLineStartX2, dateLineY2, dateLineEndX2, dateLineY2);
-          contentY += 14;
+          contentY += 7;
+
+          // Post-cutting pattern check line inside QUALITY CHECKED box
+          if (patternCheckImg) {
+            try {
+              doc.addImage(patternCheckImg, "PNG", boxX2 + 7, contentY, boxWidth - 14, 22);
+            } catch {
+              setFont("bold", 6.5);
+              doc.text("Cutting ke baad Pattern lagakar check karna hai.", boxX2 + boxWidth / 2, contentY + 12, { align: "center", maxWidth: boxWidth - 12 });
+            }
+          } else {
+            setFont("bold", 6.5);
+            doc.text("Cutting ke baad Pattern lagakar check karna hai.", boxX2 + boxWidth / 2, contentY + 12, { align: "center", maxWidth: boxWidth - 12 });
+          }
+          contentY += 31;
 
           setFont("bold", 10);
           doc.text("Quality Checked Sign", boxX2 + boxWidth / 2, contentY, { align: "center" });
@@ -7302,6 +7464,16 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
           </div>
 
           <div className="jox-header__right">
+            {ambulanceOnly && (
+              <button
+                className="jox-btn"
+                style={{ background: "#f59e0b", color: "#0f172a", border: "none", fontWeight: 800 }}
+                onClick={() => navigate("/mid-process-urgent")}
+                title="Upgrade a running lot mid-process (Type 2)"
+              >
+                <span className="jox-ico">⚡</span><span>Mid-Process Urgent</span>
+              </button>
+            )}
 
 
             <select
@@ -7743,15 +7915,15 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                       const rowPriorityClass = ambulanceOnly
                         ? "jox-tr--white"
                         : prioLevel === "SUPER URGENT LOT"
-                        ? "jox-tr--super-urgent"
-                        : prioLevel === "HIGH"
-                        ? "jox-tr--high"
-                        : isRepeatedRow
-                        ? "jox-tr--repeated"
-                        : "";
+                          ? "jox-tr--super-urgent"
+                          : prioLevel === "HIGH"
+                            ? "jox-tr--high"
+                            : isRepeatedRow
+                              ? "jox-tr--repeated"
+                              : "";
 
 
-          return (
+                      return (
                         <React.Fragment key={r.__sheetRow ?? idx}>
                           <tr className={`jox-tr ${rowPriorityClass}`}>
                             {/* Expander */}
@@ -7802,6 +7974,40 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                         TYPE 2 • {midProcessUrgentByLot[lotKey]?.current_stage || "MID-PROCESS"}
                                       </span>
                                     )}
+                                    {(() => {
+                                      const lotUpper = lotKey.toUpperCase();
+                                      const doneList = [];
+                                      if (lotUpper && cuttingDoneLots.has(lotUpper)) doneList.push("CUTTING");
+                                      try {
+                                        const hist = JSON.parse(r["Challan History JSON"] || "[]");
+                                        if (Array.isArray(hist)) {
+                                          if (hist.some((h) => h?.embCompleted === true)) doneList.push("EMB");
+                                          if (hist.some((h) => h?.printCompleted === true)) doneList.push("PRINTING");
+                                        }
+                                      } catch {
+                                        // ignore malformed JSON
+                                      }
+                                      if (lotUpper && stitchingDoneLots.has(lotUpper)) {
+                                        doneList.push("STITCHING/OVL/KAJ");
+                                      }
+                                      if (doneList.length === 0) return null;
+                                      return (
+                                        <span
+                                          style={{
+                                            fontSize: "0.66rem",
+                                            fontWeight: 800,
+                                            padding: "2px 7px",
+                                            borderRadius: "999px",
+                                            backgroundColor: "#dcfce7",
+                                            color: "#166534",
+                                            border: "1px solid #86efac",
+                                          }}
+                                          title={`Completed stages: ${doneList.join(", ")}`}
+                                        >
+                                          ✓ DONE: {doneList.join(", ")}
+                                        </span>
+                                      );
+                                    })()}
                                     {prioLevel === "HIGH" && (
                                       <span className="jox-prio-pill jox-prio-pill--high">HIGH</span>
                                     )}
@@ -7846,7 +8052,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
 
                                 if (hasExistingSuccessfulPdf) {
 
-          return (
+                                  return (
                                     <span className="jox-status-badge jox-status-badge--success" title="PDF already successfully generated for this Lot Number">
                                       <span className="jox-ico">✅</span> Already Generated
                                     </span>
@@ -7867,7 +8073,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                 }
 
 
-          return (
+                                return (
                                   <button
                                     className="jox-btn"
                                     onClick={() => hasLot && generatePdf(r)}
@@ -7939,7 +8145,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                       const raw = r[H];
                                       const has = !!(raw && raw.toString().trim());
 
-          return (
+                                      return (
                                         <div key={H} className="jox-detail__item">
                                           <div className="jox-detail__label">{H}</div>
                                           <div className="jox-detail__value">
@@ -7966,7 +8172,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                     if (H === "Priority") {
                                       const lvl = normalizePriority(r["Priority"]);
 
-          return (
+                                      return (
                                         <div key={H} className="jox-detail__item">
                                           <div className="jox-detail__label">{H}</div>
                                           <div className="jox-detail__value">
@@ -7978,7 +8184,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                     if (H === "Lot Number") return null; // already visible
                                     if (H === "Shade") {
 
-          return (
+                                      return (
                                         <div key={H} className="jox-detail__item" style={{ background: "#eff6ff", borderColor: "#93c5fd" }}>
                                           <div className="jox-detail__label" style={{ color: "#1d4ed8" }}>🎨 {H}</div>
                                           <div className="jox-detail__value" style={{ fontWeight: 700, color: "#1e40af" }}>
@@ -7988,7 +8194,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                       );
                                     }
 
-          return (
+                                    return (
                                       <div key={H} className="jox-detail__item">
                                         <div className="jox-detail__label">{H}</div>
                                         <div className="jox-detail__value">{formatCell(H, r[H]) || "—"}</div>
@@ -8078,13 +8284,13 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
             supervisorOptions.length > 0
               ? supervisorOptions
               : [
-                  { label: "MONU MASTER JI", sublabel: "CUTTING" },
-                  { label: "ASLAM MASTER JI", sublabel: "EMBROIDERY" },
-                  { label: "RAHUL MASTER", sublabel: "PRINTING" },
-                  { label: "SHYAM SUNDAR", sublabel: "STITCHING" },
-                  { label: "VARUN JI", sublabel: "ADMIN" },
-                  { label: "MOHIT JI", sublabel: "ADMIN" },
-                ];
+                { label: "MONU MASTER JI", sublabel: "CUTTING" },
+                { label: "ASLAM MASTER JI", sublabel: "EMBROIDERY" },
+                { label: "RAHUL MASTER", sublabel: "PRINTING" },
+                { label: "SHYAM SUNDAR", sublabel: "STITCHING" },
+                { label: "VARUN JI", sublabel: "ADMIN" },
+                { label: "MOHIT JI", sublabel: "ADMIN" },
+              ];
           const supervisorSelectOptions =
             fabSup && !baseSups.some((b) => b.label === fabSup)
               ? [...baseSups, { label: fabSup, sublabel: "FABRIC" }]
@@ -8522,7 +8728,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                           {timelineModal.stages.map((st, idx) => {
                             const sc = statusColors[st.status] || statusColors.Pending;
 
-          return (
+                            return (
                               <tr
                                 key={idx}
                                 style={{
@@ -8556,6 +8762,12 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                                     searchPlaceholder="🔍 Search department..."
                                     fontWeight={700}
                                   />
+                                  {String(st.department || "").trim().toUpperCase() === "STITCHING" &&
+                                    timelineModal.accessoryReadyDate && (
+                                      <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "#1d4ed8", marginTop: "3px" }}>
+                                        🧵 Auto-starts ≥ Accessory Ready ({String(timelineModal.accessoryReadyDate).split("-").reverse().join("/")})
+                                      </div>
+                                    )}
                                 </td>
                                 <td style={{ padding: "7px 8px" }}>
                                   <SearchableSelect
@@ -8634,7 +8846,7 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                       : rawImgUrl;
 
 
-          return (
+                    return (
                       <div
                         style={{
                           position: "sticky",
@@ -8738,19 +8950,19 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                     {(accessoryOptions.length > 0
                       ? accessoryOptions
                       : [
-                          "Collar",
-                          "Bone",
-                          "Tape / Lace",
-                          "Bottom Rib",
-                          "Zip",
-                          "Sticker",
-                          "Button",
-                          "Elastic",
-                          "Drawstring",
-                          "Label / Tag",
-                          "Patch / Logo",
-                          "Polybag",
-                        ]
+                        "Collar",
+                        "Bone",
+                        "Tape / Lace",
+                        "Bottom Rib",
+                        "Zip",
+                        "Sticker",
+                        "Button",
+                        "Elastic",
+                        "Drawstring",
+                        "Label / Tag",
+                        "Patch / Logo",
+                        "Polybag",
+                      ]
                     ).map((opt) => (
                       <option key={opt} value={opt} />
                     ))}
@@ -8793,6 +9005,19 @@ const JobOrders = ({ ambulanceOnly = false } = {}) => {
                             searchPlaceholder="🔍 Search name or dept..."
                           />
                         </div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                        <label style={{ fontSize: "0.72rem", fontWeight: 800, color: "#1d4ed8", textTransform: "uppercase", whiteSpace: "nowrap" }}>
+                          Accessory Ready Date:
+                        </label>
+                        <input
+                          type="date"
+                          className="jox-input"
+                          style={{ width: "145px", padding: "6px 8px", borderRadius: "8px", borderColor: "#93c5fd" }}
+                          value={timelineModal.accessoryReadyDate || ""}
+                          title="Auto-sets Stitching Start Date to max(Previous Dept End Date, Accessory Ready Date)"
+                          onChange={(e) => updateAccessoryReadyDate(e.target.value)}
+                        />
                       </div>
                       <button
                         type="button"

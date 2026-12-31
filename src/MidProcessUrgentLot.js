@@ -13,7 +13,7 @@ import {
   FiFileText,
   FiClock,
 } from "react-icons/fi";
-import { BACKEND_API_URL } from "./config/api";
+import { BACKEND_API_URL, CUTTING_SPREADSHEET_ID } from "./config/api";
 import { useAuth } from "./auth/AuthContext";
 
 const API_KEY = "AIzaSyAomDFBkOySlIxKWSKGHe6ATv9gvaBr7uk";
@@ -68,6 +68,8 @@ export default function MidProcessUrgentLot() {
     .toUpperCase();
 
   const [jobOrders, setJobOrders] = useState([]);
+  const [cuttingDoneLots, setCuttingDoneLots] = useState(() => new Set());
+  const [stitchingDoneLots, setStitchingDoneLots] = useState(() => new Set());
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedLotKey, setSelectedLotKey] = useState("");
@@ -87,11 +89,18 @@ export default function MidProcessUrgentLot() {
     setLoading(true);
     setErrorMessage("");
     try {
-      const joRes = await fetch(
-        `https://sheets.googleapis.com/v4/spreadsheets/${JOB_ORDER_SHEET_ID}/values/${encodeURIComponent(
-          JOB_ORDER_RANGE
-        )}?key=${API_KEY}`
-      );
+      const [joRes, indexRes] = await Promise.all([
+        fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${JOB_ORDER_SHEET_ID}/values/${encodeURIComponent(
+            JOB_ORDER_RANGE
+          )}?key=${API_KEY}`
+        ),
+        fetch(
+          `https://sheets.googleapis.com/v4/spreadsheets/${CUTTING_SPREADSHEET_ID}/values/${encodeURIComponent(
+            "Index!A1:Z"
+          )}?key=${API_KEY}`
+        ).catch(() => null),
+      ]);
 
       const joJson = await joRes.json();
       const joRows = joJson.values || [];
@@ -114,6 +123,28 @@ export default function MidProcessUrgentLot() {
         setJobOrders(parsed.reverse());
       } else {
         setJobOrders([]);
+      }
+
+      if (indexRes && indexRes.ok) {
+        const idxJson = await indexRes.json();
+        const idxRows = idxJson.values || [];
+        const doneSet = new Set();
+        const completedSet = new Set();
+        if (idxRows.length > 0) {
+          const idxHeaders = idxRows[0].map((h) => String(h || "").trim().toLowerCase());
+          const lotCol = idxHeaders.indexOf("lot number") >= 0 ? idxHeaders.indexOf("lot number") : 0;
+          const compCol = idxHeaders.indexOf("completed status") >= 0 ? idxHeaders.indexOf("completed status") : 21;
+          idxRows.slice(1).forEach((r) => {
+            const lotVal = String(r?.[lotCol] || "").trim().toUpperCase();
+            if (lotVal) {
+              doneSet.add(lotVal);
+              const compVal = String(r?.[compCol] || "").trim();
+              if (compVal) completedSet.add(lotVal);
+            }
+          });
+        }
+        setCuttingDoneLots(doneSet);
+        setStitchingDoneLots(completedSet);
       }
     } catch (err) {
       console.error("Failed to load lots:", err);
@@ -172,6 +203,56 @@ export default function MidProcessUrgentLot() {
       ) || null
     );
   }, [jobOrders, selectedLotKey]);
+
+  // Compute departments already completed or not applicable for the selected lot
+  const blockedStages = useMemo(() => {
+    const blocked = {};
+    if (!selectedOrder) return blocked;
+
+    const lotUpper = String(selectedOrder["Lot Number"] || "").trim().toUpperCase();
+    if (lotUpper && cuttingDoneLots.has(lotUpper)) {
+      blocked.CUTTING = "DONE — IN CUTTING INDEX";
+    }
+    if (lotUpper && stitchingDoneLots.has(lotUpper)) {
+      blocked.STITCHING = "DONE — COMPLETED STATUS";
+      blocked.OVELOCK = "DONE — COMPLETED STATUS";
+      blocked.KAJBUTTON = "DONE — COMPLETED STATUS";
+    }
+
+    const embVal = String(selectedOrder["Emb"] || "").trim().toUpperCase();
+    const printVal = String(selectedOrder["Printing"] || "").trim().toUpperCase();
+    if (!embVal || embVal === "NA" || embVal === "NO" || embVal === "-") {
+      blocked.EMBROIDERY = "N/A";
+    }
+    if (!printVal || printVal === "NA" || printVal === "NO" || printVal === "-") {
+      blocked.PRINTING = "N/A";
+    }
+
+    try {
+      const hist = JSON.parse(selectedOrder["Challan History JSON"] || "[]");
+      if (Array.isArray(hist)) {
+        if (hist.some((h) => h?.embCompleted === true)) {
+          blocked.EMBROIDERY = "DONE — EMB COMPLETED";
+        }
+        if (hist.some((h) => h?.printCompleted === true)) {
+          blocked.PRINTING = "DONE — PRINTING COMPLETED";
+        }
+      }
+    } catch {
+      // ignore malformed Challan History JSON
+    }
+
+    return blocked;
+  }, [selectedOrder, cuttingDoneLots, stitchingDoneLots]);
+
+  // Auto-select the first available (non-blocked) stage when lot changes
+  useEffect(() => {
+    if (!selectedOrder) return;
+    if (blockedStages[currentStage]) {
+      const firstOpen = RUNNING_STAGES.find((st) => !blockedStages[st]);
+      if (firstOpen) setCurrentStage(firstOpen);
+    }
+  }, [selectedOrder, blockedStages, currentStage]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -573,16 +654,27 @@ export default function MidProcessUrgentLot() {
               </label>
               <select
                 value={currentStage}
-                onChange={(e) => setCurrentStage(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  if (!blockedStages[val]) setCurrentStage(val);
+                }}
                 style={styles.input}
                 required
               >
-                {RUNNING_STAGES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
+                {RUNNING_STAGES.map((st) => {
+                  const blockReason = blockedStages[st];
+                  return (
+                    <option key={st} value={st} disabled={Boolean(blockReason)}>
+                      {blockReason ? `${st} (${blockReason} — BLOCKED)` : st}
+                    </option>
+                  );
+                })}
               </select>
+              {selectedOrder && Object.keys(blockedStages).length > 0 && (
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#b45309", marginTop: 2 }}>
+                  🔒 Blocked: {Object.entries(blockedStages).map(([k, v]) => `${k} (${v})`).join(" • ")}
+                </div>
+              )}
             </div>
 
             <div style={styles.field}>
